@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>رشق - المسابقة والرهان</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #060a11; touch-action: none; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #fff; }
+    #app { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; background: radial-gradient(circle at 50% 0%, #101726 0%, #070b12 55%, #04070c 100%); }
+    #top-hud { width: 100%; max-width: 540px; padding: 4px 8px 0; display: flex; flex-direction: column; gap: 3px; z-index: 5; }
+    #hud-row-1, #hud-row-2 { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+    .icon-circle { width: 29px; height: 29px; border-radius: 50%; background: rgba(25,35,56,.78); border: 1px solid rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #cbd5e1; cursor: pointer; }
+    .icon-circle:active { transform: scale(.92); }
+    .points-pill { background: linear-gradient(180deg, rgba(46,38,22,.9), rgba(22,19,14,.94)); border: 1px solid rgba(250,204,21,.42); border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 800; color: #facc15; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+    .score-pill { background: rgba(20,28,45,.9); border: 1px solid rgba(255,255,255,.13); border-radius: 999px; padding: 2px 8px; display: flex; align-items: center; gap: 7px; }
+    .player-avatar-wrap { display: flex; flex-direction: column; align-items: center; }
+    .avatar-ring { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 900; }
+    .avatar-red { background: #3b0d16; border: 2px solid #ff2233; }
+    .avatar-green { background: #0c361d; border: 2px solid #1aff3c; }
+    .wins-tag { background: #facc15; color: #111827; font-size: 8px; font-weight: 900; padding: 0 5px; border-radius: 999px; margin-top: -4px; line-height: 1.3; white-space: nowrap; }
+    .score-numbers { font-size: 14px; font-weight: 900; letter-spacing: 1.5px; min-width: 40px; text-align: center; direction: ltr; }
+    .mode-badge { background: rgba(20,28,45,.85); border: 1px solid rgba(255,255,255,.1); border-radius: 999px; padding: 2px 9px; font-size: 10px; font-weight: 700; color: #93c5fd; display: flex; align-items: center; gap: 4px; max-width: 175px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #turn-pill { background: rgba(20,28,45,.9); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 2px 11px; font-size: 11px; font-weight: 800; color: #cbd5e1; display: flex; align-items: center; gap: 5px; }
+    .emoji-bar { display: flex; gap: 4px; align-items: center; }
+    .emoji-btn { width: 24px; height: 24px; border-radius: 50%; background: rgba(22,31,48,.85); border: 1px solid rgba(255,255,255,.12); font-size: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+    #canvas-container { position: relative; width: 100%; max-width: 540px; flex: 1; padding: 0; display: flex; align-items: center; justify-content: center; }
+    canvas { width: 100%; height: 100%; display: block; }
+    #goal-toast { position: absolute; top: 43%; left: 50%; transform: translate(-50%,-50%) scale(.75); background: rgba(8,12,20,.95); border: 2px solid #facc15; color: #facc15; padding: 10px 22px; border-radius: 18px; font-size: 21px; font-weight: 900; pointer-events: none; opacity: 0; transition: opacity .2s ease, transform .24s cubic-bezier(.2,1.35,.4,1); z-index: 15; white-space: nowrap; box-shadow: 0 12px 30px rgba(0,0,0,.85); }
+    #goal-toast.show { opacity: 1; transform: translate(-50%,-50%) scale(1.04); }
+    #emoji-toast { position: absolute; top: 12%; left: 50%; transform: translate(-50%,0) scale(.6); background: rgba(15,23,42,.94); border: 1px solid rgba(255,255,255,.22); padding: 6px 14px; border-radius: 999px; font-size: 15px; font-weight: 800; opacity: 0; pointer-events: none; transition: all .22s ease; z-index: 16; }
+    #emoji-toast.show { opacity: 1; transform: translate(-50%,6px) scale(1); }
+    .overlay-modal { position: fixed; inset: 0; background: rgba(5,8,14,.88); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; z-index: 30; padding: 10px; touch-action: pan-y; }
+    .overlay-modal.active { display: flex; }
+    .modal-box { width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; background: linear-gradient(180deg, #161f30, #0b101a); border: 1.5px solid rgba(250,204,21,.45); border-radius: 20px; padding: 14px 12px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.9); }
+    .modal-title { font-size: 20px; font-weight: 900; margin-bottom: 6px; }
+    .modal-desc { font-size: 13px; color: #cbd5e1; margin-bottom: 12px; line-height: 1.55; }
+    .modal-final-score { font-size: 30px; font-weight: 900; color: #facc15; background: rgba(255,255,255,.05); border-radius: 14px; padding: 9px; margin-bottom: 12px; letter-spacing: 2px; direction: ltr; }
+    .btn-primary { width: 100%; border: none; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 900; background: linear-gradient(90deg, #10e868, #facc15); color: #090d16; cursor: pointer; }
+    .btn-secondary { width: 100%; border: 1px solid rgba(255,255,255,.16); border-radius: 12px; padding: 9px 10px; font-size: 12px; font-weight: 800; background: rgba(30,41,59,.85); color: #e2e8f0; cursor: pointer; }
+    .btn-blue { width: 100%; border: none; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 900; background: linear-gradient(90deg, #2563eb, #38bdf8); color: #fff; cursor: pointer; }
+    .hub-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .hub-tabs { display: grid; grid-template-columns: repeat(5,1fr); gap: 4px; margin-bottom: 12px; background: rgba(15,23,42,.8); padding: 4px; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); }
+    .hub-tab { border: none; background: transparent; color: #94a3b8; font-size: 10px; font-weight: 800; padding: 7px 2px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+    .hub-tab.active { background: linear-gradient(135deg, rgba(250,204,21,.22), rgba(26,255,60,.16)); color: #facc15; border: 1px solid rgba(250,204,21,.35); }
+    .tab-pane { display: none; text-align: right; }
+    .tab-pane.active { display: block; }
+    .card { background: rgba(15,23,42,.74); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: 11px; margin-bottom: 10px; }
+    .card-title { font-size: 13px; font-weight: 900; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+    .card-sub { font-size: 11px; color: #94a3b8; margin-bottom: 9px; line-height: 1.5; }
+    .bets-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 7px; }
+    .bet-btn { background: linear-gradient(145deg, rgba(22,32,52,.95), rgba(11,17,28,.98)); border: 1px solid rgba(250,204,21,.28); border-radius: 12px; padding: 9px 8px; text-align: right; cursor: pointer; display: flex; flex-direction: column; gap: 3px; transition: transform .1s; }
+    .bet-btn:active { transform: scale(.97); }
+    .bet-btn.disabled { opacity: .45; cursor: not-allowed; }
+    .bet-btn .b-amt { font-size: 14px; font-weight: 900; color: #facc15; }
+    .bet-btn .b-win { font-size: 11px; font-weight: 800; color: #4ade80; }
+    .bet-btn .b-fee { font-size: 10px; color: #94a3b8; }
+    .list-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(9,14,24,.82); border: 1px solid rgba(255,255,255,.09); border-radius: 12px; padding: 8px 10px; margin-bottom: 7px; }
+    .list-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .list-info { display: flex; flex-direction: column; min-width: 0; }
+    .list-name { font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .list-sub { font-size: 10px; color: #94a3b8; }
+    .prizes-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-bottom: 10px; }
+    .prize-box { background: rgba(7,11,19,.85); border: 1px solid rgba(250,204,21,.25); border-radius: 10px; padding: 7px 4px; text-align: center; }
+    .prize-box span { display: block; font-size: 10px; color: #cbd5e1; }
+    .prize-box b { display: block; font-size: 13px; color: #facc15; margin-top: 2px; }
+    .input-box { width: 100%; background: rgba(7,11,19,.85); border: 1px solid rgba(255,255,255,.18); border-radius: 11px; padding: 9px 10px; color: #fff; font-size: 13px; font-weight: 700; outline: none; text-align: center; user-select: text; -webkit-user-select: text; }
+    .room-code-display { font-size: 22px; font-weight: 900; letter-spacing: 5px; color: #38bdf8; background: rgba(7,11,19,.9); border: 1px dashed rgba(56,189,248,.5); border-radius: 12px; padding: 7px; margin: 7px 0; text-align: center; direction: ltr; }
+    .comp-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 10px; }
+    .comp-table th, .comp-table td { padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,.08); text-align: center; }
+    .comp-table th { color: #94a3b8; font-weight: 700; }
+    .comp-table tr.me-row { background: rgba(250,204,21,.15); color: #facc15; font-weight: 900; }
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+    .status-dot.online { background: #1aff3c; box-shadow: 0 0 8px #1aff3c; }
+    .status-dot.waiting { background: #facc15; box-shadow: 0 0 8px #facc15; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="top-hud">
+      <div id="hud-row-1">
+        <div style="display:flex;gap:4px;align-items:center;">
+          <button class="icon-circle" id="btn-hub" title="الرهان والمسابقة">☰</button>
+          <button class="icon-circle" id="btn-sound" title="الصوت">🔊</button>
+          <button class="icon-circle" id="btn-reset" title="العودة للمسابقة">↻</button>
+        </div>
+        <div class="score-pill">
+          <div class="player-avatar-wrap">
+            <div class="avatar-ring avatar-green" id="opp-avatar">🦅</div>
+            <div class="wins-tag" id="opp-wins">🏆 0</div>
+          </div>
+          <div class="score-numbers" id="score-display">0 - 0</div>
+          <div class="player-avatar-wrap">
+            <div class="avatar-ring avatar-red" id="my-avatar">🔥</div>
+            <div class="wins-tag" id="my-wins">🏆 0</div>
+          </div>
+        </div>
+        <div class="points-pill" id="btn-open-comp" title="نقاطك والمسابقة">
+          <span>🪙</span><span id="points-display">12</span>
+        </div>
+      </div>
+      <div id="hud-row-2">
+        <div class="mode-badge" id="mode-badge"><span>🎯</span><span id="mode-label">رهان 6 ◀ 10</span></div>
+        <div id="turn-pill"><span>⚡</span><span id="turn-text">دورك</span><span>🕒</span><span id="timer-text">15</span></div>
+        <div class="emoji-bar" id="online-emojis" style="display:none;">
+          <button class="emoji-btn" data-emoji="🔥">🔥</button>
+          <button class="emoji-btn" data-emoji="👏">👏</button>
+          <button class="emoji-btn" data-emoji="😎">😎</button>
+        </div>
+        <button class="icon-circle" id="btn-help" style="width:24px;height:24px;font-size:11px;" title="طريقة اللعب">?</button>
+      </div>
+    </div>
+
+    <div id="canvas-container">
+      <canvas id="gameCanvas"></canvas>
+      <div id="goal-toast">هدف! ⚽</div>
+      <div id="emoji-toast">🔥</div>
+    </div>
+  </div>
+
+  <div id="end-modal" class="overlay-modal">
+    <div class="modal-box">
+      <div class="modal-title" id="end-title">مبروك الفوز! 🏆</div>
+      <div class="modal-desc" id="end-desc"></div>
+      <div class="modal-final-score" id="end-score">5 - 0</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn-primary" id="btn-play-again">العب مرة أخرى</button>
+        <button class="btn-secondary" id="btn-end-hub">العودة للمسابقة والمراهنين</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hub-modal" class="overlay-modal active">
+    <div class="modal-box">
+      <div class="hub-header">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:19px;">⚽</span>
+          <span style="font-size:16px;font-weight:900;">رشق - الرهان والمسابقة</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="points-pill" style="padding:3px 8px;">🪙 <span id="hub-points">12</span></span>
+          <button class="icon-circle" id="btn-close-hub" style="width:28px;height:28px;">✕</button>
+        </div>
+      </div>
+
+      <div class="hub-tabs">
+        <button class="hub-tab active" data-tab="tab-bet">🎯 الرهان</button>
+        <button class="hub-tab" data-tab="tab-bettors">🤝 المراهنون</button>
+        <button class="hub-tab" data-tab="tab-live">📺 المباشرة</button>
+        <button class="hub-tab" data-tab="tab-comp">🏆 المسابقة</button>
+        <button class="hub-tab" data-tab="tab-profile">👤 حسابي</button>
+      </div>
+
+      <div id="tab-bet" class="tab-pane active">
+        <div class="card">
+          <div class="card-title">
+            <span>اختر قيمة الرهان للمواجهة</span>
+            <span style="font-size:10px;color:#94a3b8;">يُخصم من الطرفين</span>
+          </div>
+          <div class="card-sub">عند الرهان بنفس القيمة تتواجهان مباشرة، ويحصل الفائز على الجائزة بعد الخصم (مثلاً 100 مقابل 100 ◀ 180 للفائز).</div>
+          <div class="bets-grid" id="bets-grid"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-title">
+            <span>🌐 تحدي أونلاين</span>
+            <span style="font-size:10px;color:#94a3b8;display:flex;align-items:center;gap:4px;"><span class="status-dot" id="net-dot"></span><span id="net-status">جاهز</span></span>
+          </div>
+          <button class="btn-blue" id="btn-quick-online" style="font-size:12px;padding:9px;">⚡ بحث أونلاين (رهان <span id="online-stake-lbl">6</span>)</button>
+        </div>
+      </div>
+
+      <div id="tab-bettors" class="tab-pane">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-title">
+            <span>🤝 المراهنون المتواجدون الآن</span>
+            <button class="btn-secondary" id="btn-refresh-bettors" style="width:auto;padding:4px 10px;font-size:11px;">تحديث ↻</button>
+          </div>
+          <div class="card-sub">أي خصم يراهن بنفس قيمة رهانك يمكنك مواجهته مباشرة بضغطة زر:</div>
+          <div id="bettors-list"></div>
+        </div>
+      </div>
+
+      <div id="tab-live" class="tab-pane">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-title">
+            <span>📺 المباريات المباشرة الآن</span>
+            <span style="font-size:10px;color:#4ade80;">● بث حي</span>
+          </div>
+          <div class="card-sub">تابع أي مباراة جارية حالياً بين خصمين وشاهد اللعب والنتيجة لحظة بلحظة:</div>
+          <div id="live-matches-list"></div>
+        </div>
+      </div>
+
+      <div id="tab-comp" class="tab-pane">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-title">
+            <span>🏆 المسابقة الأسبوعية (مشتركون بلا حدود - أفضل 14)</span>
+            <span style="font-size:10px;color:#facc15;">الجولة <span id="comp-round-num">1</span></span>
+          </div>
+          <div class="prizes-grid">
+            <div class="prize-box"><span>🥇 المركز الأول</span><b>300 نقطة</b></div>
+            <div class="prize-box"><span>🥈 المركز الثاني</span><b>150 نقطة</b></div>
+            <div class="prize-box"><span>🥉 المركز الثالث</span><b>50 نقطة</b></div>
+          </div>
+          <div class="card-sub">المشاركة مفتوحة بلا حدود! يصعد كل لاعب حسب النقاط التي يجمعها ويظهر أفضل 14 متصدراً، مع ميداليات للمراكز الثلاثة الأولى:</div>
+          <table class="comp-table">
+            <thead>
+              <tr><th>#</th><th style="text-align:right;">المشترك</th><th>الفوز</th><th>النقاط</th></tr>
+            </thead>
+            <tbody id="comp-tbody"></tbody>
+          </table>
+          <button class="btn-primary" id="btn-award-comp">🎁 إعلان بطل المسابقة وتوزيع الجوائز</button>
+        </div>
+      </div>
+
+      <div id="tab-profile" class="tab-pane">
+        <div class="card">
+          <div class="card-title"><span>👤 اسمك</span></div>
+          <input type="text" id="profile-name-input" class="input-box" maxlength="16" placeholder="اكتب اسمك..." style="margin-bottom:7px;">
+          <button class="btn-primary" id="btn-save-name">حفظ الاسم</button>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>📊 إحصائياتك</span></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;">
+            <div style="background:rgba(255,255,255,.04);padding:8px;border-radius:10px;"><div style="font-size:17px;font-weight:900;color:#facc15;" id="stat-points">12</div><div style="font-size:10px;color:#94a3b8;">نقاطك</div></div>
+            <div style="background:rgba(255,255,255,.04);padding:8px;border-radius:10px;"><div style="font-size:17px;font-weight:900;color:#1aff3c;" id="stat-wins">0</div><div style="font-size:10px;color:#94a3b8;">عدد الفوز</div></div>
+            <div style="background:rgba(255,255,255,.04);padding:8px;border-radius:10px;"><div style="font-size:17px;font-weight:900;color:#38bdf8;" id="stat-goals">0</div><div style="font-size:10px;color:#94a3b8;">الأهداف</div></div>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-title"><span>🆘 إعادة شحن عند نفاد النقاط</span></div>
+          <div class="card-sub">تبدأ المسابقة بـ 12 نقطة مجانية. إذا أصبحت نقاطك أقل من 6 نقاط يمكنك استلام مساعدة 6 نقاط لمواصلة اللعب:</div>
+          <button class="btn-secondary" id="btn-rescue-pts">الحصول على 6 نقاط (عند النفاد فقط)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+    }
+
+    const VW = 416, VH = 696, WIN_GOALS = 5, FIXED_DT = 1 / 120;
+    const CORNER_R = 36, OUTER_CORNER_R = 36, INNER_CORNER_R = 30.5, POST_R = 5, MAX_AIM_PULL = 136, SPRITE_PAD = 14;
+    const MAX_PLAYER_SPEED = 24.5, MAX_BALL_SPEED = 22.0;
+    const padX = 6, padTop = 28, padBot = 28;
+    const fLeft = padX, fRight = VW - padX, fTop = padTop, fBot = VH - padBot;
+    const fW = fRight - fLeft, fH = fBot - fTop;
+    const goalW = 158, goalDepth = 24, topGoalX = (VW - goalW) / 2, botGoalX = (VW - goalW) / 2;
+    const greenLineY = fTop + fH * 0.21, redLineY = fBot - fH * 0.21;
+    const goalLineTopY = fTop - 2, goalLineBotY = fBot + 2;
+    const R_BALL = 15.5, R_PLAYER = 24, R_KEEPER = 35;
+
+    const BET_TIERS = [6, 12, 15, 20, 25, 40, 50, 100];
+    const betPrize = (stake) => Math.floor(stake * 1.8);
+    let selectedOnlineStake = 6;
+
+    const SFX = (() => {
+      let ac = null, enabled = true, lastHitAt = 0;
+      const ensureCtx = () => {
+        if (!enabled) return null;
+        if (!ac) { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx) ac = new Ctx(); }
+        if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+        return ac;
+      };
+      const tone = (freq, endFreq, dur, type = 'sine', vol = 0.14) => {
+        const ctxA = ensureCtx(); if (!ctxA) return;
+        const now = ctxA.currentTime, osc = ctxA.createOscillator(), gain = ctxA.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+        gain.gain.setValueAtTime(vol, now); gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain); gain.connect(ctxA.destination); osc.start(now); osc.stop(now + dur);
+      };
+      return {
+        toggle() { enabled = !enabled; return enabled; },
+        kick(p = 1) { tone(175 + p * 65, 52, 0.11, 'triangle', Math.min(0.22, 0.06 + p * 0.14)); },
+        hit(spd = 5, isPost = false) {
+          const t = performance.now(); if (t - lastHitAt < 24) return; lastHitAt = t;
+          const v = Math.min(0.18, Math.max(0.025, spd * 0.013));
+          if (isPost) tone(540, 290, 0.13, 'sine', v); else tone(250, 90, 0.06, 'triangle', v);
+        },
+        goal(won = true) {
+          if (won) {
+            tone(440, 554, 0.14, 'triangle', 0.18);
+            setTimeout(() => tone(554, 659, 0.16, 'triangle', 0.18), 90);
+            setTimeout(() => tone(659, 880, 0.28, 'triangle', 0.2), 180);
+          } else {
+            tone(330, 220, 0.18, 'sawtooth', 0.13);
+            setTimeout(() => tone(220, 150, 0.28, 'sawtooth', 0.13), 130);
+          }
+        }
+      };
+    })();
+
+    const INITIAL_COMPETITORS = [
+      { id: 'c1', name: 'أبو_صقر', emoji: '🦅', points: 118, wins: 11, diff: 'hard' },
+      { id: 'c2', name: 'الزعيم_77', emoji: '👑', points: 96, wins: 9, diff: 'hard' },
+      { id: 'c3', name: 'كابتن_رعد', emoji: '⚡', points: 82, wins: 8, diff: 'medium' },
+      { id: 'c4', name: 'نجم_اليمن', emoji: '🌟', points: 68, wins: 6, diff: 'medium' },
+      { id: 'c5', name: 'الذئب_الأحمر', emoji: '🐺', points: 54, wins: 5, diff: 'medium' },
+      { id: 'c6', name: 'برق_الجنوب', emoji: '🐉', points: 42, wins: 4, diff: 'easy' },
+      { id: 'c7', name: 'فارس_الملعب', emoji: '🦁', points: 31, wins: 3, diff: 'easy' },
+      { id: 'c8', name: 'شبح_الهدف', emoji: '☄️', points: 22, wins: 2, diff: 'easy' },
+      { id: 'c9', name: 'صياد_الشباك', emoji: '🐯', points: 15, wins: 1, diff: 'easy' },
+      { id: 'c10', name: 'صقر_عدن', emoji: '🦅', points: 14, wins: 1, diff: 'easy' },
+      { id: 'c11', name: 'المهاجم_السريع', emoji: '⚡', points: 12, wins: 1, diff: 'easy' },
+      { id: 'c12', name: 'بطل_الركلات', emoji: '🔥', points: 10, wins: 1, diff: 'easy' },
+      { id: 'c13', name: 'السهم_الأخضر', emoji: '🎯', points: 8, wins: 0, diff: 'easy' },
+      { id: 'c14', name: 'نجم_الحارة', emoji: '⭐', points: 6, wins: 0, diff: 'easy' }
+    ];
+
+    const STORAGE_KEY = 'rashq_comp_bet_v1';
+    function loadSave() {
+      const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+      const defaultName = tgUser ? (tgUser.first_name || 'أنت').slice(0, 14) : 'أنت';
+      const base = {
+        name: defaultName,
+        emoji: '🔥',
+        points: 12,
+        wins: 0,
+        goals: 0,
+        compRound: 1,
+        competitors: JSON.parse(JSON.stringify(INITIAL_COMPETITORS))
+      };
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.competitors)) return { ...base, ...parsed };
+        }
+      } catch (_) {}
+      return base;
+    }
+    const saveData = loadSave();
+
+    function persistSave() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (_) {}
+      document.getElementById('points-display').textContent = saveData.points;
+      document.getElementById('hub-points').textContent = saveData.points;
+      document.getElementById('stat-points').textContent = saveData.points;
+      document.getElementById('stat-wins').textContent = saveData.wins;
+      document.getElementById('stat-goals').textContent = saveData.goals;
+    }
+    persistSave();
+
+    let localBettors = [];
+    let remoteOnlineBettors = {};
+    let liveMatches = [];
+    let remoteLiveMatches = {};
+
+    function generateBettors() {
+      localBettors = BET_TIERS.map((stake, idx) => {
+        const comp = saveData.competitors[idx % saveData.competitors.length];
+        return { id: comp.id, compRef: comp, name: comp.name, emoji: comp.emoji, stake, wins: comp.wins, points: Math.max(stake, comp.points), isReal: false };
+      });
+    }
+    function initLiveMatches() {
+      const c = saveData.competitors;
+      liveMatches = [
+        { id: 'lm1', p1: c[0], p2: c[1], stake: 100, s1: 3, s2: 2, viewers: 12 },
+        { id: 'lm2', p1: c[2], p2: c[3], stake: 50,  s1: 1, s2: 2, viewers: 7 },
+        { id: 'lm3', p1: c[4], p2: c[5], stake: 25,  s1: 2, s2: 1, viewers: 5 },
+        { id: 'lm4', p1: c[6], p2: c[7], stake: 15,  s1: 0, s2: 1, viewers: 3 },
+        { id: 'lm5', p1: c[7], p2: c[8], stake: 6,   s1: 2, s2: 0, viewers: 2 }
+      ];
+    }
+    generateBettors();
+    initLiveMatches();
+
+    setInterval(() => {
+      const now = Date.now();
+      for (const k of Object.keys(remoteOnlineBettors)) {
+        if (now - remoteOnlineBettors[k].ts > 12000) delete remoteOnlineBettors[k];
+      }
+      for (const k of Object.keys(remoteLiveMatches)) {
+        if (now - remoteLiveMatches[k].ts > 15000) delete remoteLiveMatches[k];
+      }
+      liveMatches.forEach(m => {
+        if (Math.random() < 0.25) {
+          if (Math.random() < 0.5) m.s1++; else m.s2++;
+          if (m.s1 >= WIN_GOALS || m.s2 >= WIN_GOALS) {
+            const winP = m.s1 >= WIN_GOALS ? m.p1 : m.p2;
+            winP.wins += 1;
+            winP.points += Math.floor(m.stake * 0.8);
+            m.s1 = 0; m.s2 = 0;
+            m.viewers = 2 + Math.floor(Math.random() * 14);
+            persistSave();
+          }
+        }
+      });
+      if (hubModalEl.classList.contains('active')) {
+        renderBettorsTab();
+        renderLiveTab();
+        renderCompTab();
+      }
+    }, 4000);
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d', { alpha: true });
+    const scoreDisplayEl = document.getElementById('score-display'), turnTextEl = document.getElementById('turn-text'), timerTextEl = document.getElementById('timer-text');
+    const goalToastEl = document.getElementById('goal-toast'), emojiToastEl = document.getElementById('emoji-toast');
+    const endModalEl = document.getElementById('end-modal'), endTitleEl = document.getElementById('end-title'), endDescEl = document.getElementById('end-desc'), endScoreEl = document.getElementById('end-score'), hubModalEl = document.getElementById('hub-modal');
+
+    let viewW = VW, viewH = VH, viewScale = 1, viewOffX = 0, viewOffY = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let matchMode = 'bet_ai';
+    let currentStake = 6;
+    let aiDifficulty = 'medium';
+    let opponentProfile = { id: 'c9', name: 'صياد_الشباك', emoji: '🐯', wins: 1, points: 15 };
+    let spectateMatchRef = null;
+    let redGoals = 0, greenGoals = 0, turn = 'red', timer = 15, phase = 'aiming', pauseEnd = 0, goalLock = false, ballFade = 1;
+    let toastTimeout = null, emojiTimeout = null, aiTimeout = null, physicsAccum = 0;
+    let keeperLineFlashTop = 0, keeperLineFlashBot = 0, remoteAimDiscId = null;
+    let discs = [], activeDisc = null, pointerPos = null, dragging = false;
+    let lastScoreStr = '', lastTimerStr = '', lastTurnKey = '';
+
+    let fieldCache = null;
+    const sprites = { gk_green: null, gk_red: null, player_green: null, player_red: null, ball: null };
+    function createOffscreen(wPx, hPx) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(wPx)); c.height = Math.max(1, Math.round(hPx)); return c; }
+
+    function buildTurfHexPattern(targetCtx) {
+      const s = 18, h = Math.round(s * 0.866), pC = createOffscreen(s * 2, h * 2), pCtx = pC.getContext('2d'), r = s * 0.55;
+      for (let row = -1; row <= 4; row++) {
+        for (let col = -1; col <= 3; col++) {
+          const cx = col * s * 1.5, cy = row * h + (col % 2 !== 0 ? h * 0.5 : 0);
+          pCtx.beginPath();
+          for (let i = 0; i < 6; i++) { const a = (Math.PI/3)*i, x = cx+Math.cos(a)*r, y = cy+Math.sin(a)*r; if (i===0) pCtx.moveTo(x,y); else pCtx.lineTo(x,y); }
+          pCtx.closePath();
+          pCtx.strokeStyle = 'rgba(0,0,0,.58)'; pCtx.lineWidth = 1.6; pCtx.stroke();
+          pCtx.strokeStyle = 'rgba(255,255,255,.045)'; pCtx.lineWidth = 0.8; pCtx.stroke();
+        }
+      }
+      return targetCtx.createPattern(pC, 'repeat');
+    }
+
+    function buildNetHexPattern(targetCtx, strokeStyle, size) {
+      const pC = createOffscreen(size, size * 0.866), pCtx = pC.getContext('2d'), w = pC.width, h = pC.height;
+      pCtx.strokeStyle = strokeStyle; pCtx.lineWidth = 1.15;
+      pCtx.beginPath(); pCtx.moveTo(0,h*.5); pCtx.lineTo(w*.25,0); pCtx.lineTo(w*.75,0); pCtx.lineTo(w,h*.5); pCtx.lineTo(w*.75,h); pCtx.lineTo(w*.25,h); pCtx.closePath(); pCtx.stroke();
+      return targetCtx.createPattern(pC, 'repeat');
+    }
+
+    function drawNeonOnCtx(c, fn, col) {
+      c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = 15; c.lineWidth = 4.8; c.beginPath(); fn(); c.stroke();
+      c.shadowBlur = 6; c.lineWidth = 2.8; c.beginPath(); fn(); c.stroke();
+      c.shadowBlur = 0; c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 1.6; c.beginPath(); fn(); c.stroke();
+      c.restore();
+    }
+
+    function buildFieldCache() {
+      const res = Math.min(3, dpr * Math.max(1, viewScale)), fc = createOffscreen(VW * res, VH * res), fCtx = fc.getContext('2d');
+      fCtx.setTransform(res, 0, 0, res, 0, 0);
+      const midY = (fTop + fBot) * 0.5, rOut = OUTER_CORNER_R;
+      fCtx.save();
+      fCtx.beginPath();
+      fCtx.moveTo(fLeft+rOut, fTop); fCtx.lineTo(fRight-rOut, fTop); fCtx.quadraticCurveTo(fRight, fTop, fRight, fTop+rOut);
+      fCtx.lineTo(fRight, fBot-rOut); fCtx.quadraticCurveTo(fRight, fBot, fRight-rOut, fBot);
+      fCtx.lineTo(fLeft+rOut, fBot); fCtx.quadraticCurveTo(fLeft, fBot, fLeft, fBot-rOut);
+      fCtx.lineTo(fLeft, fTop+rOut); fCtx.quadraticCurveTo(fLeft, fTop, fLeft+rOut, fTop); fCtx.closePath(); fCtx.clip();
+
+      const stripeH = fH / 8;
+      for (let i = 0; i < 8; i++) { fCtx.fillStyle = i % 2 === 0 ? '#07090c' : '#12161b'; fCtx.fillRect(fLeft, fTop + i * stripeH, fW, stripeH + 0.5); }
+      const pat = buildTurfHexPattern(fCtx); if (pat) { fCtx.fillStyle = pat; fCtx.fillRect(fLeft, fTop, fW, fH); }
+
+      fCtx.strokeStyle = 'rgba(255,255,255,.72)'; fCtx.lineWidth = 1.5;
+      fCtx.beginPath(); fCtx.moveTo(fLeft, midY); fCtx.lineTo(fRight, midY); fCtx.stroke();
+      fCtx.beginPath(); fCtx.arc(VW * 0.5, midY, Math.min(fW * 0.165, 62), 0, Math.PI * 2); fCtx.stroke();
+
+      const penArcRx = Math.min(fW * 0.31, 124), penArcRy = fH * 0.165;
+      fCtx.strokeStyle = 'rgba(26,255,60,.45)'; fCtx.lineWidth = 1.5; fCtx.beginPath(); fCtx.ellipse(VW*.5, fTop, penArcRx, penArcRy, 0, 0, Math.PI); fCtx.stroke();
+      fCtx.strokeStyle = 'rgba(26,255,60,.85)'; fCtx.lineWidth = 1.2; fCtx.beginPath(); fCtx.moveTo(fLeft, greenLineY); fCtx.lineTo(fRight, greenLineY); fCtx.stroke();
+
+      fCtx.strokeStyle = 'rgba(255,34,51,.42)'; fCtx.lineWidth = 1.5; fCtx.beginPath(); fCtx.ellipse(VW*.5, fBot, penArcRx, penArcRy, 0, Math.PI, Math.PI*2); fCtx.stroke();
+      fCtx.strokeStyle = 'rgba(255,34,51,.85)'; fCtx.lineWidth = 1.2; fCtx.beginPath(); fCtx.moveTo(fLeft, redLineY); fCtx.lineTo(fRight, redLineY); fCtx.stroke();
+
+      const cornerAccents = [
+        { cx: fLeft + rOut, cy: fTop + rOut, sa: Math.PI, ea: Math.PI * 1.5, col: 'rgba(26,255,60,.18)' },
+        { cx: fRight - rOut, cy: fTop + rOut, sa: Math.PI * 1.5, ea: Math.PI * 2, col: 'rgba(255,34,51,.18)' },
+        { cx: fLeft + rOut, cy: fBot - rOut, sa: Math.PI * 0.5, ea: Math.PI, col: 'rgba(30,107,255,.18)' },
+        { cx: fRight - rOut, cy: fBot - rOut, sa: 0, ea: Math.PI * 0.5, col: 'rgba(255,234,40,.18)' }
+      ];
+      for (const ca of cornerAccents) {
+        fCtx.save();
+        fCtx.strokeStyle = ca.col;
+        fCtx.lineWidth = 7;
+        fCtx.beginPath();
+        fCtx.arc(ca.cx, ca.cy, rOut - 3.5, ca.sa, ca.ea);
+        fCtx.stroke();
+        fCtx.restore();
+      }
+
+      const inset = 5.5, rIn = INNER_CORNER_R, iL = fLeft+inset, iR = fRight-inset, iT = fTop+inset, iB = fBot-inset;
+      fCtx.lineWidth = 1.35;
+      fCtx.strokeStyle = 'rgba(210,255,222,.56)'; fCtx.beginPath(); fCtx.moveTo(iL,midY-4); fCtx.lineTo(iL,iT+rIn); fCtx.arcTo(iL,iT,iL+rIn,iT,rIn); fCtx.lineTo(topGoalX-2,iT); fCtx.stroke();
+      fCtx.strokeStyle = 'rgba(255,210,215,.56)'; fCtx.beginPath(); fCtx.moveTo(topGoalX+goalW+2,iT); fCtx.lineTo(iR-rIn,iT); fCtx.arcTo(iR,iT,iR,iT+rIn,rIn); fCtx.lineTo(iR,midY-4); fCtx.stroke();
+      fCtx.strokeStyle = 'rgba(210,232,255,.56)'; fCtx.beginPath(); fCtx.moveTo(iL,midY+4); fCtx.lineTo(iL,iB-rIn); fCtx.arcTo(iL,iB,iL+rIn,iB,rIn); fCtx.lineTo(botGoalX-2,iB); fCtx.stroke();
+      fCtx.strokeStyle = 'rgba(255,248,200,.56)'; fCtx.beginPath(); fCtx.moveTo(botGoalX+goalW+2,iB); fCtx.lineTo(iR-rIn,iB); fCtx.arcTo(iR,iB,iR,iB-rIn,rIn); fCtx.lineTo(iR,midY+4); fCtx.stroke();
+      fCtx.restore();
+
+      const drawPocket = (gx, gy, gw, gh, isTop) => {
+        fCtx.save(); fCtx.beginPath(); fCtx.rect(gx, gy, gw, gh);
+        const grad = fCtx.createLinearGradient(0, isTop?gy:gy+gh, 0, isTop?gy+gh:gy);
+        grad.addColorStop(0,'rgba(5,8,14,.08)'); grad.addColorStop(.55,isTop?'rgba(8,28,14,.72)':'rgba(8,18,42,.72)'); grad.addColorStop(1,isTop?'rgba(12,42,22,.90)':'rgba(12,28,62,.90)');
+        fCtx.fillStyle = grad; fCtx.fill();
+        const netPat = buildNetHexPattern(fCtx, isTop?'rgba(26,255,60,.28)':'rgba(30,107,255,.30)', 10);
+        if (netPat) { fCtx.fillStyle = netPat; fCtx.fillRect(gx, gy, gw, gh); }
+        const fade = fCtx.createLinearGradient(0, isTop?gy:gy+gh, 0, isTop?gy+gh*.4:gy+gh*.6);
+        fade.addColorStop(0,'rgba(7,11,19,.95)'); fade.addColorStop(1,'rgba(7,11,19,0)'); fCtx.fillStyle = fade; fCtx.fillRect(gx, gy, gw, gh);
+        fCtx.restore();
+      };
+      drawPocket(topGoalX, fTop - goalDepth, goalW, goalDepth, true);
+      drawPocket(botGoalX, fBot, goalW, goalDepth, false);
+
+      const stub = goalDepth - 2;
+      drawNeonOnCtx(fCtx, () => { fCtx.moveTo(fLeft,midY-2); fCtx.lineTo(fLeft,fTop+rOut); fCtx.arcTo(fLeft,fTop,fLeft+rOut,fTop,rOut); fCtx.lineTo(topGoalX,fTop); fCtx.lineTo(topGoalX,fTop-stub); }, '#1aff3c');
+      drawNeonOnCtx(fCtx, () => { fCtx.moveTo(topGoalX+goalW,fTop-stub); fCtx.lineTo(topGoalX+goalW,fTop); }, '#1aff3c');
+      drawNeonOnCtx(fCtx, () => { fCtx.moveTo(topGoalX+goalW,fTop); fCtx.lineTo(fRight-rOut,fTop); fCtx.arcTo(fRight,fTop,fRight,fTop+rOut,rOut); fCtx.lineTo(fRight,midY-2); }, '#ff2233');
+      drawNeonOnCtx(fCtx, () => { fCtx.moveTo(fLeft,midY+2); fCtx.lineTo(fLeft,fBot-rOut); fCtx.arcTo(fLeft,fBot,fLeft+rOut,fBot,rOut); fCtx.lineTo(botGoalX,fBot); fCtx.lineTo(botGoalX,fBot+stub); }, '#1e6bff');
+      drawNeonOnCtx(fCtx, () => { fCtx.moveTo(botGoalX+goalW,fBot+stub); fCtx.lineTo(botGoalX+goalW,fBot); }, '#1e6bff');
+      drawNeonOnCtx(fCtx, () => { fCtx.moveTo(botGoalX+goalW,fBot); fCtx.lineTo(fRight-rOut,fBot); fCtx.arcTo(fRight,fBot,fRight,fBot-rOut,rOut); fCtx.lineTo(fRight,midY+2); }, '#ffea28');
+      fieldCache = fc;
+    }
+
+    function buildBallSprite(r) {
+      const res = Math.min(3, dpr * Math.max(1, viewScale)), size = (r + SPRITE_PAD) * 2, sc = createOffscreen(size * res, size * res), c = sc.getContext('2d');
+      c.setTransform(res, 0, 0, res, 0, 0);
+      c.translate(r + SPRITE_PAD, r + SPRITE_PAD);
+
+      c.beginPath(); c.arc(1.5, 3.2, r * 1.07, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.76)'; c.fill();
+      c.beginPath(); c.arc(0, 0, r * 1.03, 0, Math.PI * 2);
+      c.shadowColor = 'rgba(255,255,255,.55)'; c.shadowBlur = 9;
+      c.fillStyle = '#ffffff'; c.fill();
+      c.shadowBlur = 0;
+
+      c.save();
+      c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.clip();
+      const bg = c.createRadialGradient(-r * 0.32, -r * 0.32, r * 0.1, 0, 0, r);
+      bg.addColorStop(0, '#ffffff'); bg.addColorStop(0.68, '#ffffff'); bg.addColorStop(0.92, '#e2e8f0'); bg.addColorStop(1, '#94a3b8');
+      c.fillStyle = bg; c.fillRect(-r, -r, r * 2, r * 2);
+
+      const drawPent = (cx, cy, rad, rot) => {
+        c.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const a = rot + (i * Math.PI * 2) / 5;
+          const x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad;
+          if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.closePath();
+      };
+      const cr = r * 0.37, rot0 = -Math.PI / 2;
+      c.strokeStyle = '#334155'; c.lineWidth = Math.max(1.3, r * 0.085);
+      for (let i = 0; i < 5; i++) {
+        const a = rot0 + (i * Math.PI * 2) / 5;
+        c.beginPath(); c.moveTo(Math.cos(a) * cr * 0.85, Math.sin(a) * cr * 0.85); c.lineTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82); c.stroke();
+      }
+      drawPent(0, 0, cr, rot0); c.fillStyle = '#070a12'; c.fill();
+      for (let i = 0; i < 5; i++) {
+        const a = rot0 + (i * Math.PI * 2) / 5;
+        drawPent(Math.cos(a) * r * 1.03, Math.sin(a) * r * 1.03, cr * 0.88, a + Math.PI);
+        c.fillStyle = '#070a12'; c.fill();
+      }
+      c.beginPath(); c.ellipse(-r * 0.3, -r * 0.34, r * 0.28, r * 0.12, -Math.PI / 5, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(255,255,255,.78)'; c.fill();
+      c.restore();
+
+      c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.strokeStyle = '#ffffff'; c.lineWidth = 1.6; c.stroke();
+      return sc;
+    }
+
+    function buildPlayerSprite(r, isGreen) {
+      const res = Math.min(3, dpr * Math.max(1, viewScale)), size = (r + SPRITE_PAD) * 2, sc = createOffscreen(size * res, size * res), c = sc.getContext('2d');
+      c.setTransform(res, 0, 0, res, 0, 0); c.translate(r + SPRITE_PAD, r + SPRITE_PAD);
+      const mainCol = isGreen ? '#1aff3c' : '#ff1e38', darkBg = isGreen ? '#021707' : '#1c0205';
+      c.beginPath(); c.arc(1.5, 3.5, r, 0, Math.PI*2); c.fillStyle = 'rgba(0,0,0,.62)'; c.fill();
+      c.beginPath(); c.arc(0, 0, r, 0, Math.PI*2); c.fillStyle = darkBg; c.fill();
+      c.beginPath(); c.arc(0, 0, r*.96, 0, Math.PI*2); c.strokeStyle = mainCol; c.shadowColor = mainCol; c.shadowBlur = 8; c.lineWidth = Math.max(1.5, r*.06); c.stroke();
+      c.lineCap = 'round';
+      for (let i = 0; i < 4; i++) {
+        const cA = i * (Math.PI/2);
+        c.shadowBlur = 8; c.strokeStyle = mainCol; c.lineWidth = Math.max(2.6, r*.11); c.beginPath(); c.arc(0,0,r*.82,cA-.63,cA+.63); c.stroke();
+        c.shadowBlur = 0; c.strokeStyle = 'rgba(255,255,255,.88)'; c.lineWidth = Math.max(1.2, r*.045); c.beginPath(); c.arc(0,0,r*.82,cA-.56,cA+.56); c.stroke();
+      }
+      c.beginPath(); c.arc(0, 0, r*.65, 0, Math.PI*2); c.strokeStyle = mainCol; c.lineWidth = Math.max(1, r*.035); c.stroke();
+      const cg = c.createRadialGradient(-r*.15, -r*.15, r*.04, 0, 0, r*.52);
+      if (isGreen) { cg.addColorStop(0,'#dcfce7'); cg.addColorStop(.45,'#16a34a'); cg.addColorStop(1,'#052e16'); }
+      else { cg.addColorStop(0,'#ffe4e6'); cg.addColorStop(.45,'#e11d48'); cg.addColorStop(1,'#4c0519'); }
+      c.beginPath(); c.arc(0, 0, r*.50, 0, Math.PI*2); c.fillStyle = cg; c.fill();
+      c.beginPath(); c.arc(0, 0, r*.50, 0, Math.PI*2); c.shadowColor = mainCol; c.shadowBlur = 8; c.strokeStyle = '#fff'; c.lineWidth = Math.max(2, r*.095); c.stroke();
+      c.shadowBlur = 0;
+      c.beginPath(); c.arc(0, 0, r*.18, 0, Math.PI*2); c.fillStyle = 'rgba(255,255,255,.32)'; c.fill();
+      return sc;
+    }
+
+    function buildKeeperSprite(r, isGreen) {
+      const res = Math.min(3, dpr * Math.max(1, viewScale)), size = (r + SPRITE_PAD) * 2, sc = createOffscreen(size * res, size * res), c = sc.getContext('2d');
+      c.setTransform(res, 0, 0, res, 0, 0); c.translate(r + SPRITE_PAD, r + SPRITE_PAD);
+      const mainCol = isGreen ? '#1aff3c' : '#ff1e38', lightCol = isGreen ? '#bbf7d0' : '#fecdd3', darkBg = isGreen ? '#021707' : '#1e0205', midBg = isGreen ? '#0b4f1d' : '#630813';
+      c.beginPath(); c.arc(1.5, 3.5, r, 0, Math.PI*2); c.fillStyle = 'rgba(0,0,0,.65)'; c.fill();
+      c.save(); c.beginPath(); c.arc(0, 0, r, 0, Math.PI*2);
+      const bg = c.createRadialGradient(0, -r*.1, r*.08, 0, 0, r); bg.addColorStop(0, midBg); bg.addColorStop(.68, darkBg); bg.addColorStop(1, '#030508');
+      c.fillStyle = bg; c.fill(); c.clip();
+      c.strokeStyle = mainCol; c.shadowColor = mainCol; c.shadowBlur = 10; c.lineWidth = Math.max(1.8, r*.05); c.beginPath(); c.arc(0,0,r*.96,0,Math.PI*2); c.stroke();
+      c.lineCap = 'round';
+      for (let i = 0; i < 4; i++) {
+        const ca = i*(Math.PI/2);
+        c.shadowBlur = 10; c.strokeStyle = mainCol; c.lineWidth = Math.max(3.2, r*.095); c.beginPath(); c.arc(0,0,r*.86,ca-.64,ca+.64); c.stroke();
+        c.shadowBlur = 0; c.strokeStyle = '#fff'; c.lineWidth = Math.max(1.5, r*.042); c.beginPath(); c.arc(0,0,r*.86,ca-.58,ca+.58); c.stroke();
+      }
+      c.strokeStyle = mainCol; c.lineWidth = Math.max(1.4, r*.038); c.setLineDash([r*.25, r*.10]); c.beginPath(); c.arc(0,0,r*.72,0,Math.PI*2); c.stroke(); c.setLineDash([]);
+
+      c.save(); c.translate(0, -r*.09); const gs = r*.45; c.shadowColor = mainCol; c.shadowBlur = 10;
+      const gg = c.createLinearGradient(0, -gs*.8, 0, gs*.6);
+      if (isGreen) { gg.addColorStop(0,'#4ade80'); gg.addColorStop(.5,'#16a34a'); gg.addColorStop(1,'#065f46'); }
+      else { gg.addColorStop(0,'#ff4d6d'); gg.addColorStop(.5,'#dc2626'); gg.addColorStop(1,'#7f1d1d'); }
+      c.fillStyle = gg; c.strokeStyle = lightCol; c.lineWidth = Math.max(1.5, r*.044); c.lineJoin = 'round'; c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(-gs*.34,gs*.58); c.lineTo(gs*.36,gs*.58); c.lineTo(gs*.44,gs*.14); c.lineTo(gs*.54,-gs*.38); c.arc(gs*.43,-gs*.38,gs*.11,0,Math.PI,true);
+      c.lineTo(gs*.32,-gs*.14); c.lineTo(gs*.31,-gs*.65); c.arc(gs*.19,-gs*.65,gs*.12,0,Math.PI,true);
+      c.lineTo(gs*.07,-gs*.24); c.lineTo(gs*.06,-gs*.79); c.arc(-gs*.06,-gs*.79,gs*.12,0,Math.PI,true);
+      c.lineTo(-gs*.18,-gs*.24); c.lineTo(-gs*.19,-gs*.69); c.arc(-gs*.31,-gs*.69,gs*.12,0,Math.PI,true);
+      c.lineTo(-gs*.43,-gs*.08); c.lineTo(-gs*.64,-gs*.26); c.quadraticCurveTo(-gs*.84,-gs*.18,-gs*.69,gs*.05); c.lineTo(-gs*.38,gs*.31);
+      c.closePath(); c.fill(); c.stroke(); c.restore();
+
+      const bY = r*.29, bH = r*.31; c.shadowColor = mainCol; c.shadowBlur = 6;
+      c.beginPath(); c.moveTo(-r*.78,bY-r*.05); c.lineTo(-r*.44,bY); c.lineTo(r*.44,bY); c.lineTo(r*.78,bY-r*.05);
+      c.lineTo(r*.62,bY+bH*.58); c.lineTo(r*.48,bY+bH); c.lineTo(-r*.48,bY+bH); c.lineTo(-r*.62,bY+bH*.58); c.closePath();
+      c.fillStyle = isGreen ? 'rgba(3,14,7,.96)' : 'rgba(18,3,5,.96)'; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = Math.max(1.5, r*.042); c.stroke();
+      c.shadowBlur = 0; c.fillStyle = '#fff'; c.font = `900 ${Math.max(10, Math.round(r*.27))}px system-ui, Tahoma, sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.direction = 'rtl'; c.fillText('الحارس', 0, bY + bH * .52);
+      c.restore();
+      c.beginPath(); c.arc(0, 0, r, 0, Math.PI*2); c.strokeStyle = isGreen ? 'rgba(26,255,60,.85)' : 'rgba(255,30,56,.85)'; c.lineWidth = 1.6; c.stroke();
+      return sc;
+    }
+
+    function rebuildAllCaches() {
+      buildFieldCache();
+      sprites.ball = buildBallSprite(R_BALL);
+      sprites.gk_green = buildKeeperSprite(R_KEEPER, true);
+      sprites.gk_red = buildKeeperSprite(R_KEEPER, false);
+      sprites.player_red = buildPlayerSprite(R_PLAYER, false);
+      sprites.player_green = buildPlayerSprite(R_PLAYER, true);
+    }
+
+    function isFlippedView() { return matchMode === 'online' && online.role === 'guest'; }
+    function toViewX(x) { return isFlippedView() ? VW - x : x; }
+    function toViewY(y) { return isFlippedView() ? VH - y : y; }
+    function fromViewX(vx) { return isFlippedView() ? VW - vx : vx; }
+    function fromViewY(vy) { return isFlippedView() ? VH - vy : vy; }
+    function myTeam() { return matchMode === 'online' ? (online.role === 'guest' ? 'green' : 'red') : 'red'; }
+    function canControlNow() { return matchMode !== 'spectate' && phase === 'aiming' && turn === myTeam(); }
+    function clearAiTimer() { if (aiTimeout) { clearTimeout(aiTimeout); aiTimeout = null; } }
+    function scheduleAiTurn(delay = 480) {
+      if (matchMode === 'online') return;
+      clearAiTimer();
+      aiTimeout = setTimeout(() => {
+        aiTimeout = null;
+        if (phase === 'aiming' && (turn === 'green' || matchMode === 'spectate')) aiTurn(turn);
+      }, delay);
+    }
+
+    function triggerToast(msg, borderCol = '#facc15', textCol = '#facc15', ms = 1250) {
+      clearTimeout(toastTimeout); goalToastEl.textContent = msg; goalToastEl.style.borderColor = borderCol; goalToastEl.style.color = textCol;
+      goalToastEl.classList.add('show'); toastTimeout = setTimeout(() => goalToastEl.classList.remove('show'), ms);
+    }
+    function showEmojiToast(txt) {
+      clearTimeout(emojiTimeout); emojiToastEl.textContent = txt; emojiToastEl.classList.add('show');
+      emojiTimeout = setTimeout(() => emojiToastEl.classList.remove('show'), 1800);
+    }
+
+    function syncHud() {
+      const fl = isFlippedView(), myS = fl ? greenGoals : redGoals, oppS = fl ? redGoals : greenGoals;
+      const sStr = `${myS} - ${oppS}`; if (sStr !== lastScoreStr) { lastScoreStr = sStr; scoreDisplayEl.textContent = sStr; }
+      const tStr = String(Math.max(0, Math.ceil(timer))); if (tStr !== lastTimerStr) { lastTimerStr = tStr; timerTextEl.textContent = tStr; }
+      const tKey = phase === 'game_over' ? 'over' : `${matchMode}_${turn}`;
+      if (tKey !== lastTurnKey) {
+        lastTurnKey = tKey;
+        if (phase === 'game_over') { turnTextEl.textContent = 'انتهت المباراة'; turnTextEl.style.color = '#facc15'; }
+        else if (matchMode === 'spectate' && spectateMatchRef) {
+          turnTextEl.textContent = turn === 'red' ? `دور ${spectateMatchRef.p2.name}` : `دور ${spectateMatchRef.p1.name}`;
+          turnTextEl.style.color = turn === 'red' ? '#fca5a5' : '#6ef7a7';
+        }
+        else if (turn === myTeam()) { turnTextEl.textContent = 'دورك'; turnTextEl.style.color = '#f8fafc'; }
+        else { turnTextEl.textContent = `دور ${opponentProfile.name}`; turnTextEl.style.color = '#6ef7a7'; }
+      }
+    }
+
+    function updateHudProfiles() {
+      if (matchMode === 'spectate' && spectateMatchRef) {
+        document.getElementById('my-avatar').textContent = spectateMatchRef.p2.emoji || '🔴';
+        document.getElementById('my-wins').textContent = `🏆 ${spectateMatchRef.p2.wins}`;
+        document.getElementById('opp-avatar').textContent = spectateMatchRef.p1.emoji || '🟢';
+        document.getElementById('opp-wins').textContent = `🏆 ${spectateMatchRef.p1.wins}`;
+      } else {
+        document.getElementById('my-avatar').textContent = saveData.emoji || '🔥';
+        document.getElementById('my-wins').textContent = `🏆 ${saveData.wins}`;
+        document.getElementById('opp-avatar').textContent = opponentProfile.emoji || '🦅';
+        document.getElementById('opp-wins').textContent = `🏆 ${opponentProfile.wins || 0}`;
+      }
+      const mb = document.getElementById('mode-badge'), oe = document.getElementById('online-emojis');
+      if (matchMode === 'online') {
+        mb.innerHTML = `<span class="status-dot online"></span><span>رهان ${currentStake} ◀ ${betPrize(currentStake)}</span>`;
+        oe.style.display = 'flex';
+      } else if (matchMode === 'spectate') {
+        mb.innerHTML = `<span>👁</span><span>مشاهدة مباشرة (رهان ${currentStake})</span>`;
+        oe.style.display = 'none';
+      } else {
+        mb.innerHTML = `<span>🎯</span><span>رهان ${currentStake} ◀ الفوز ${betPrize(currentStake)}</span>`;
+        oe.style.display = 'none';
+      }
+      persistSave();
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      viewW = Math.max(280, rect.width); viewH = Math.max(460, rect.height); dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(viewW * dpr); canvas.height = Math.round(viewH * dpr);
+      viewScale = Math.min(viewW / VW, viewH / VH); viewOffX = (viewW - VW * viewScale) * 0.5; viewOffY = (viewH - VH * viewScale) * 0.5;
+      ctx.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, dpr * viewOffX, dpr * viewOffY);
+      rebuildAllCaches();
+    }
+
+    function makeDisc(id, type, team, x, y, r, mass, rest) { return { id, type, team, x, y, px: x, py: y, vx: 0, vy: 0, r, mass, rest }; }
+
+    function setupRound(keepOver = false) {
+      clearAiTimer();
+      discs = [
+        makeDisc('ball', 'ball', 'none', VW * 0.5, (fTop + fBot) * 0.5, R_BALL, 1.0, 0.63),
+        makeDisc('gk_green', 'keeper', 'green', VW * 0.5, fTop + R_KEEPER + 8, R_KEEPER, 4.6, 0.74),
+        makeDisc('p_green_1', 'player', 'green', VW * 0.5, fTop + fH * 0.30, R_PLAYER, 2.4, 0.79),
+        makeDisc('gk_red', 'keeper', 'red', VW * 0.5, fBot - R_KEEPER - 8, R_KEEPER, 4.6, 0.74),
+        makeDisc('p_red_1', 'player', 'red', VW * 0.5, fBot - fH * 0.30, R_PLAYER, 2.4, 0.79)
+      ];
+      activeDisc = null; pointerPos = null; dragging = false; remoteAimDiscId = null; goalLock = false; ballFade = 1; physicsAccum = 0;
+      if (!keepOver) phase = 'aiming'; timer = 15; lastScoreStr = ''; lastTurnKey = ''; syncHud();
+    }
+
+    function startBetMatch(stake, opp, mode = 'bet_ai') {
+      if (mode !== 'spectate') {
+        if (saveData.points < stake) {
+          triggerToast('نقاطك غير كافية لهذا الرهان!', '#ff2233', '#fca5a5', 1400);
+          return;
+        }
+        saveData.points -= stake;
+        persistSave();
+      }
+      clearAiTimer();
+      matchMode = mode;
+      currentStake = stake;
+      opponentProfile = opp;
+      aiDifficulty = opp.diff || (stake >= 40 ? 'hard' : (stake >= 15 ? 'medium' : 'easy'));
+      endModalEl.classList.remove('active');
+      hubModalEl.classList.remove('active');
+      redGoals = 0; greenGoals = 0; turn = 'red';
+      updateHudProfiles(); rebuildAllCaches(); setupRound(false);
+      triggerToast(`بدأت المواجهة! رهان ${stake} 🪙`, '#1e6bff', '#7dd3fc', 1100);
+    }
+
+    function startSpectateMatch(m) {
+      clearAiTimer();
+      matchMode = 'spectate';
+      spectateMatchRef = m;
+      currentStake = m.stake;
+      opponentProfile = m.p1;
+      aiDifficulty = 'medium';
+      endModalEl.classList.remove('active');
+      hubModalEl.classList.remove('active');
+      redGoals = m.s2; greenGoals = m.s1; turn = Math.random() < 0.5 ? 'red' : 'green';
+      updateHudProfiles(); rebuildAllCaches(); setupRound(false);
+      triggerToast(`مشاهدة مباشرة: ${m.p1.name} 🆚 ${m.p2.name}`, '#38bdf8', '#bae6fd', 1300);
+      scheduleAiTurn(600);
+    }
+
+    function showEndScreen(won, customReason = null) {
+      clearAiTimer(); phase = 'game_over'; syncHud(); SFX.goal(won);
+      const myScore = isFlippedView() ? greenGoals : redGoals, oppScore = isFlippedView() ? redGoals : greenGoals;
+      endScoreEl.textContent = `${myScore} - ${oppScore}`;
+
+      if (matchMode === 'spectate') {
+        const winnerName = redGoals > greenGoals ? spectateMatchRef.p2.name : spectateMatchRef.p1.name;
+        endTitleEl.textContent = `فاز ${winnerName}! 🏆`;
+        endTitleEl.style.color = '#facc15';
+        endDescEl.textContent = `انتهت المباراة المباشرة (رهان ${currentStake} نقطة).`;
+        document.getElementById('btn-play-again').textContent = 'متابعة مباراة أخرى';
+        setTimeout(() => endModalEl.classList.add('active'), 420);
+        return;
+      }
+
+      saveData.goals += myScore;
+      const prize = betPrize(currentStake);
+      if (won) {
+        saveData.wins += 1;
+        saveData.points += prize;
+        endTitleEl.textContent = 'مبروك الفوز! 🏆';
+        endTitleEl.style.color = '#1aff3c';
+        endDescEl.textContent = (customReason || `حسمت الرهان!`) + ` حصلت على ${prize} نقطة (عدد فوزك: ${saveData.wins})`;
+      } else {
+        if (opponentProfile && typeof opponentProfile.wins === 'number') {
+          opponentProfile.wins += 1;
+          opponentProfile.points += prize;
+        }
+        endTitleEl.textContent = 'خسرت الرهان 😬';
+        endTitleEl.style.color = '#ff2233';
+        endDescEl.textContent = (customReason || `فاز ${opponentProfile.name} وحصل على ${prize} نقطة.`);
+      }
+      persistSave();
+      updateHudProfiles();
+      renderAllHub();
+      document.getElementById('btn-play-again').textContent = matchMode === 'online' ? 'إعادة تحدي أونلاين' : `إعادة الرهان (${currentStake} 🪙)`;
+      setTimeout(() => endModalEl.classList.add('active'), 420);
+    }
+
+    function getPos(e) {
+      const r = canvas.getBoundingClientRect();
+      return { x: fromViewX((e.clientX - r.left - viewOffX) / viewScale), y: fromViewY((e.clientY - r.top - viewOffY) / viewScale) };
+    }
+    function getMaxSpeed(d) { return (d && d.type === 'keeper') ? 14.0 : 18.4; }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!canControlNow()) return;
+      const p = getPos(e), myT = myTeam(); let best = null, minD = Infinity;
+      for (const d of discs) {
+        if (d.team !== myT) continue;
+        const dist = Math.hypot(p.x - d.x, p.y - d.y);
+        if (dist <= d.r + 34 && dist < minD) { best = d; minD = dist; }
+      }
+      if (best) {
+        activeDisc = best; pointerPos = p; dragging = true;
+        if (matchMode === 'online') sendOnline({ type: 'aim', discId: best.id });
+        if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} }
+      }
+    });
+    canvas.addEventListener('pointermove', (e) => { if (dragging && activeDisc) pointerPos = getPos(e); });
+
+    function executeShot(disc, vx, vy) {
+      disc.px = disc.x; disc.py = disc.y; disc.vx = vx; disc.vy = vy;
+      remoteAimDiscId = null; phase = 'moving'; physicsAccum = 0;
+      SFX.kick(Math.min(1, Math.hypot(vx, vy) / 18.4));
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+    }
+
+    function onRelease(e) {
+      if (!dragging || !activeDisc || !pointerPos) { dragging = false; activeDisc = null; pointerPos = null; return; }
+      if (e && canvas.releasePointerCapture) { try { canvas.releasePointerCapture(e.pointerId); } catch (_) {} }
+      const ax = pointerPos.x - activeDisc.x, ay = pointerPos.y - activeDisc.y, len = Math.hypot(ax, ay);
+      if (len > 6) {
+        const ratio = Math.min(len, MAX_AIM_PULL) / MAX_AIM_PULL;
+        const powerCurve = Math.pow(ratio, 1.24);
+        const minSpd = 1.05, maxSpd = getMaxSpeed(activeDisc);
+        const spd = minSpd + powerCurve * (maxSpd - minSpd);
+        const vx = (ax / len) * spd, vy = (ay / len) * spd, sd = activeDisc;
+        executeShot(sd, vx, vy);
+        if (matchMode === 'online') { online.shotSeq++; sendOnline({ type: 'shot', discId: sd.id, vx, vy, seq: online.shotSeq }); }
+      } else if (matchMode === 'online') sendOnline({ type: 'aim', discId: null });
+      dragging = false; activeDisc = null; pointerPos = null;
+    }
+    canvas.addEventListener('pointerup', onRelease);
+    canvas.addEventListener('pointercancel', onRelease);
+
+    function aiTurn(team = 'green') {
+      if (phase !== 'aiming' || turn !== team) return;
+      const ball = discs[0], teamDiscs = discs.filter(d => d.team === team);
+      const isTop = team === 'green';
+      const gx = VW * 0.5 + (Math.random() - 0.5) * (goalW * 0.42), gy = isTop ? fBot + 12 : fTop - 12;
+      const gdx = gx - ball.x, gdy = gy - ball.y, gLen = Math.hypot(gdx, gdy) || 1, gxN = gdx / gLen, gyN = gdy / gLen;
+      let bestShot = null, bestScore = -Infinity;
+      for (const g of teamDiscs) {
+        const hx = ball.x - gxN * (ball.r + g.r * 0.85), hy = ball.y - gyN * (ball.r + g.r * 0.85);
+        const sx = hx - g.x, sy = hy - g.y, dist = Math.hypot(sx, sy) || 1, dx = sx / dist, dy = sy / dist;
+        const align = dx * gxN + dy * gyN; let blk = 0;
+        for (const o of discs) {
+          if (o === g || o === ball) continue;
+          const ox = o.x - g.x, oy = o.y - g.y, proj = ox * dx + oy * dy;
+          if (proj > 0 && proj < dist && Math.abs(ox * (-dy) + oy * dx) < g.r + o.r + 4) blk += 2.2;
+        }
+        const wrongDirPenalty = isTop ? (dy < -0.15 ? 3.5 : 0) : (dy > 0.15 ? 3.5 : 0);
+        const sc = align * 3.0 - (dist / VH) * 1.1 - blk - wrongDirPenalty - (g.type === 'keeper' ? 0.55 : 0);
+        if (sc > bestScore) { bestScore = sc; bestShot = { disc: g, dx, dy, dist, align }; }
+      }
+      if (!bestShot || bestShot.align < -0.15) {
+        const k = discs.find(d => d.id === (isTop ? 'gk_green' : 'gk_red'));
+        const tx = Math.max(fLeft + k.r + 4, Math.min(fRight - k.r - 4, VW * 0.5 + (ball.x - VW * 0.5) * 0.4));
+        const ty = isTop ? Math.min(greenLineY - k.r - 2, fTop + k.r + 12) : Math.max(redLineY + k.r + 2, fBot - k.r - 12);
+        const dkx = tx - k.x, dky = ty - k.y, kl = Math.hypot(dkx, dky) || 1;
+        const spd = Math.min(getMaxSpeed(k) * 0.65, Math.max(4.8, kl * 0.14));
+        executeShot(k, (dkx / kl) * spd, (dky / kl) * spd); return;
+      }
+      const js = aiDifficulty === 'easy' ? 0.13 : (aiDifficulty === 'hard' ? 0.025 : 0.065), j = (Math.random() - 0.5) * js;
+      const cJ = Math.cos(j), sJ = Math.sin(j), vxD = bestShot.dx * cJ - bestShot.dy * sJ, vyD = bestShot.dx * sJ + bestShot.dy * cJ;
+      const maxS = getMaxSpeed(bestShot.disc), pm = aiDifficulty === 'easy' ? 0.74 : (aiDifficulty === 'hard' ? 0.92 : 0.84);
+      const nr = Math.min(0.90, Math.max(0.46, (bestShot.dist + gLen * 0.35) / fH)) * pm;
+      executeShot(bestShot.disc, vxD * maxS * nr, vyD * maxS * nr);
+    }
+
+    function handleGoal(teamScored) {
+      if (goalLock) return; goalLock = true; clearAiTimer();
+      if (teamScored === 'red') {
+        redGoals++; syncHud();
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        if (matchMode === 'online' && online.role === 'host') sendOnline({ type: 'goal', teamScored, redGoals, greenGoals, nextTurn: 'green' });
+        if (redGoals >= WIN_GOALS) {
+          const w = !isFlippedView(); triggerToast(w?'هدف الفوز! 🏆':'هدف حاسم للخصم', w?'#1aff3c':'#ff2233', w?'#6ef7a7':'#ff859d', 1500);
+          showEndScreen(w); return;
+        }
+        SFX.goal(!isFlippedView()); turn = 'green'; phase = 'goal_pause'; pauseEnd = performance.now() + 1050;
+        triggerToast(matchMode==='spectate' ? 'هدف! ⚽' : (isFlippedView()?'هدف للخصم!':'هدف لك! ⚽'), isFlippedView()?'#ff2233':'#1aff3c', isFlippedView()?'#ff859d':'#6ef7a7', 1000);
+      } else {
+        greenGoals++; syncHud();
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+        if (matchMode === 'online' && online.role === 'host') sendOnline({ type: 'goal', teamScored, redGoals, greenGoals, nextTurn: 'red' });
+        if (greenGoals >= WIN_GOALS) {
+          const w = isFlippedView(); triggerToast(w?'هدف الفوز! 🏆':'هدف الفوز للخصم', w?'#1aff3c':'#ff2233', w?'#6ef7a7':'#ff859d', 1500);
+          showEndScreen(w); return;
+        }
+        SFX.goal(isFlippedView()); turn = 'red'; phase = 'goal_pause'; pauseEnd = performance.now() + 1050;
+        triggerToast(matchMode==='spectate' ? 'هدف! ⚽' : (isFlippedView()?'هدف لك! ⚽':'هدف للخصم!'), isFlippedView()?'#1aff3c':'#ff2233', isFlippedView()?'#6ef7a7':'#ff859d', 1000);
+      }
+    }
+
+    function getRestitution(baseE, impactSpeed) {
+      if (impactSpeed < 0.45) return 0;
+      if (impactSpeed < 1.6) return baseE * ((impactSpeed - 0.45) / 1.15);
+      return baseE;
+    }
+
+    function enforceBoundaries(d, posts, corners, playSound) {
+      const baseWallRest = d.type === 'ball' ? 0.63 : (d.type === 'keeper' ? 0.74 : 0.79);
+      if (d.id === 'gk_green' && d.y + d.r > greenLineY) {
+        d.y = greenLineY - d.r;
+        if (d.vy > 0) {
+          if (playSound && d.vy > 0.8) SFX.hit(d.vy);
+          d.vy = -Math.abs(d.vy) * getRestitution(baseWallRest, d.vy);
+          keeperLineFlashTop = 1.0;
+        }
+      } else if (d.id === 'gk_red' && d.y - d.r < redLineY) {
+        d.y = redLineY + d.r;
+        if (d.vy < 0) {
+          if (playSound && d.vy < -0.8) SFX.hit(-d.vy);
+          d.vy = Math.abs(d.vy) * getRestitution(baseWallRest, -d.vy);
+          keeperLineFlashBot = 1.0;
+        }
+      }
+
+      let inCorner = false;
+      for (let k = 0; k < 4; k++) {
+        const c = corners[k];
+        if ((c.isLeft ? d.x < c.cx : d.x > c.cx) && (c.isTop ? d.y < c.cy : d.y > c.cy)) {
+          inCorner = true;
+          const maxDist = Math.max(2, CORNER_R - d.r);
+          const dx = d.x - c.cx, dy = d.y - c.cy, dist = Math.hypot(dx, dy);
+          if (dist > maxDist && dist > 0.0001) {
+            const nx = dx / dist, ny = dy / dist;
+            d.x = c.cx + nx * maxDist; d.y = c.cy + ny * maxDist;
+            const vn = d.vx * nx + d.vy * ny;
+            if (vn > 0) {
+              if (playSound && vn > 0.8) SFX.hit(vn);
+              const cr = getRestitution(baseWallRest, vn);
+              d.vx -= (1 + cr) * vn * nx; d.vy -= (1 + cr) * vn * ny;
+            }
+          }
+          break;
+        }
+      }
+
+      if (!inCorner) {
+        if (d.x - d.r < fLeft) {
+          d.x = fLeft + d.r;
+          if (d.vx < 0) { if (playSound && -d.vx > 0.8) SFX.hit(-d.vx); d.vx = Math.abs(d.vx) * getRestitution(baseWallRest, -d.vx); }
+        } else if (d.x + d.r > fRight) {
+          d.x = fRight - d.r;
+          if (d.vx > 0) { if (playSound && d.vx > 0.8) SFX.hit(d.vx); d.vx = -Math.abs(d.vx) * getRestitution(baseWallRest, d.vx); }
+        }
+      }
+
+      for (let k = 0; k < 4; k++) {
+        const p = posts[k], pdx = d.x - p.px, pdy = d.y - p.py, pdist = Math.hypot(pdx, pdy), pmin = d.r + POST_R;
+        if (pdist > 0.0001 && pdist < pmin) {
+          const pnx = pdx / pdist, pny = pdy / pdist; d.x += pnx * (pmin - pdist); d.y += pny * (pmin - pdist);
+          const pvn = d.vx * pnx + d.vy * pny;
+          if (pvn < 0) {
+            if (playSound && -pvn > 0.8) SFX.hit(-pvn, true);
+            const pr = getRestitution(d.type === 'ball' ? 0.64 : 0.78, -pvn);
+            d.vx -= (1 + pr) * pvn * pnx; d.vy -= (1 + pr) * pvn * pny;
+          }
+        }
+      }
+
+      const inTopX = d.x > topGoalX + POST_R * 0.45 && d.x < topGoalX + goalW - POST_R * 0.45;
+      const inBotX = d.x > botGoalX + POST_R * 0.45 && d.x < botGoalX + goalW - POST_R * 0.45;
+
+      if (d.type === 'ball' && inTopX && d.y < fTop) {
+        if (d.x - d.r < topGoalX + POST_R) { d.x = topGoalX + POST_R + d.r; d.vx = Math.abs(d.vx) * 0.42; }
+        else if (d.x + d.r > topGoalX + goalW - POST_R) { d.x = topGoalX + goalW - POST_R - d.r; d.vx = -Math.abs(d.vx) * 0.42; }
+        const blt = fTop - goalDepth + d.r * 0.65;
+        if (d.y < blt) { d.y = blt; d.vy = Math.abs(d.vy) * 0.14; d.vx *= 0.5; }
+        if (goalLock && d.vy > 0 && d.y > goalLineTopY - 1.5) { d.y = goalLineTopY - 1.5; d.vy = 0; }
+      } else if (!inCorner && d.y - d.r < fTop && (!inTopX || d.type !== 'ball')) {
+        d.y = fTop + d.r;
+        if (d.vy < 0) { if (playSound && -d.vy > 0.8) SFX.hit(-d.vy); d.vy = Math.abs(d.vy) * getRestitution(baseWallRest, -d.vy); }
+      }
+
+      if (d.type === 'ball' && inBotX && d.y > fBot) {
+        if (d.x - d.r < botGoalX + POST_R) { d.x = botGoalX + POST_R + d.r; d.vx = Math.abs(d.vx) * 0.42; }
+        else if (d.x + d.r > botGoalX + goalW - POST_R) { d.x = botGoalX + goalW - POST_R - d.r; d.vx = -Math.abs(d.vx) * 0.42; }
+        const blb = fBot + goalDepth - d.r * 0.65;
+        if (d.y > blb) { d.y = blb; d.vy = -Math.abs(d.vy) * 0.14; d.vx *= 0.5; }
+        if (goalLock && d.vy < 0 && d.y < goalLineBotY + 1.5) { d.y = goalLineBotY + 1.5; d.vy = 0; }
+      } else if (!inCorner && d.y + d.r > fBot && (!inBotX || d.type !== 'ball')) {
+        d.y = fBot - d.r;
+        if (d.vy > 0) { if (playSound && d.vy > 0.8) SFX.hit(d.vy); d.vy = -Math.abs(d.vy) * getRestitution(baseWallRest, d.vy); }
+      }
+    }
+
+    function physicsSubStep(stepScale) {
+      const ball = discs[0];
+      const posts = [{ px: topGoalX, py: fTop }, { px: topGoalX + goalW, py: fTop }, { px: botGoalX, py: fBot }, { px: botGoalX + goalW, py: fBot }];
+      const corners = [
+        { cx: fLeft+CORNER_R, cy: fTop+CORNER_R, isTop: true, isLeft: true },
+        { cx: fRight-CORNER_R, cy: fTop+CORNER_R, isTop: true, isLeft: false },
+        { cx: fLeft+CORNER_R, cy: fBot-CORNER_R, isTop: false, isLeft: true },
+        { cx: fRight-CORNER_R, cy: fBot-CORNER_R, isTop: false, isLeft: false }
+      ];
+
+      for (let i = 0; i < discs.length; i++) {
+        const d = discs[i];
+        const maxS = d.type === 'ball' ? MAX_BALL_SPEED : MAX_PLAYER_SPEED;
+        const spd = Math.hypot(d.vx, d.vy);
+        if (spd > maxS) { const sc = maxS / spd; d.vx *= sc; d.vy *= sc; }
+        d.x += d.vx * stepScale;
+        d.y += d.vy * stepScale;
+        enforceBoundaries(d, posts, corners, true);
+      }
+
+      for (let iter = 0; iter < 4; iter++) {
+        for (let i = 0; i < discs.length; i++) {
+          for (let j = i + 1; j < discs.length; j++) {
+            const a = discs[i], b = discs[j], dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy), minD = a.r + b.r;
+            if (dist > 0.0001 && dist < minD) {
+              const nx = dx / dist, ny = dy / dist, tm = a.mass + b.mass, ov = minD - dist;
+              a.x -= nx * ov * (b.mass / tm); a.y -= ny * ov * (b.mass / tm);
+              b.x += nx * ov * (a.mass / tm); b.y += ny * ov * (a.mass / tm);
+              const rvx = b.vx - a.vx, rvy = b.vy - a.vy, velN = rvx * nx + rvy * ny;
+              if (velN < 0) {
+                if (iter === 0 && -velN > 0.8) SFX.hit(-velN, false);
+                const e = getRestitution(Math.sqrt(a.rest * b.rest), -velN);
+                const ims = 1 / a.mass + 1 / b.mass;
+                const impN = (-(1 + e) * velN) / ims;
+                a.vx -= (impN * nx) / a.mass; a.vy -= (impN * ny) / a.mass;
+                b.vx += (impN * nx) / b.mass; b.vy += (impN * ny) / b.mass;
+
+                const tx = -ny, ty = nx, velT = rvx * tx + rvy * ty;
+                const jt = (-velT / ims) * 0.07;
+                a.vx -= (jt * tx) / a.mass; a.vy -= (jt * ty) / a.mass;
+                b.vx += (jt * tx) / b.mass; b.vy += (jt * ty) / b.mass;
+              }
+            }
+          }
+        }
+        for (let i = 0; i < discs.length; i++) enforceBoundaries(discs[i], posts, corners, false);
+      }
+
+      if ((phase === 'moving' || phase === 'goal_pause') && !goalLock) {
+        if (matchMode === 'online' && online.role === 'guest') return;
+        const inT = ball.x > topGoalX + POST_R && ball.x < topGoalX + goalW - POST_R;
+        const inB = ball.x > botGoalX + POST_R && ball.x < botGoalX + goalW - POST_R;
+        if (inT && ball.y < goalLineTopY - 0.5) handleGoal('red');
+        else if (inB && ball.y > goalLineBotY + 0.5) handleGoal('green');
+      }
+    }
+
+    function stepFixedPhysics() {
+      for (let i = 0; i < discs.length; i++) { const d = discs[i]; d.px = d.x; d.py = d.y; }
+      for (let s = 0; s < 8; s++) physicsSubStep(0.5 / 8);
+      let moving = false; const ball = discs[0], inP = ball && (ball.y < fTop || ball.y > fBot);
+      for (let i = 0; i < discs.length; i++) {
+        const d = discs[i], bp = d.type === 'ball' && inP;
+        const drag = bp ? 0.88 : (d.type === 'ball' ? 0.9912 : (d.type === 'keeper' ? 0.9830 : 0.9890));
+        const ld = bp ? 0.05 : (d.type === 'ball' ? 0.0085 : (d.type === 'keeper' ? 0.019 : 0.011));
+        d.vx *= drag; d.vy *= drag;
+        const spd = Math.hypot(d.vx, d.vy);
+        if (spd <= ld || spd < 0.045) { d.vx = 0; d.vy = 0; }
+        else { const f = (spd - ld) / spd; d.vx *= f; d.vy *= f; moving = true; }
+      }
+      if (!moving && phase === 'moving' && !goalLock) {
+        if (matchMode === 'online' && online.role === 'guest') { phase = 'aiming'; timer = 15; syncHud(); return; }
+        turn = turn === 'red' ? 'green' : 'red'; timer = 15; phase = 'aiming'; syncHud();
+        if (matchMode === 'online' && online.role === 'host') {
+          sendOnline({ type: 'sync', turn, redGoals, greenGoals, discs: discs.map(d => ({ id: d.id, x: d.x, y: d.y })) });
+        } else if (matchMode === 'spectate' || turn === 'green') {
+          scheduleAiTurn(480);
+        }
+      }
+    }
+
+    function update(dt) {
+      if (keeperLineFlashTop > 0) keeperLineFlashTop = Math.max(0, keeperLineFlashTop - dt * 2.2);
+      if (keeperLineFlashBot > 0) keeperLineFlashBot = Math.max(0, keeperLineFlashBot - dt * 2.2);
+      if (goalLock && ballFade > 0) ballFade = Math.max(0, ballFade - dt * 1.4);
+      if (phase === 'game_over') return;
+      if (phase === 'goal_pause') {
+        physicsAccum += dt; while (physicsAccum >= FIXED_DT) { stepFixedPhysics(); physicsAccum -= FIXED_DT; }
+        if (performance.now() >= pauseEnd && (matchMode !== 'online' || online.role === 'host')) {
+          setupRound(false);
+          if (matchMode === 'online' && online.role === 'host') sendOnline({ type: 'round_reset', turn });
+          else if (matchMode === 'spectate' || turn === 'green') scheduleAiTurn(480);
+        }
+        return;
+      }
+      if (phase === 'aiming') {
+        timer -= dt;
+        if (timer <= 0) {
+          timer = 15;
+          if (matchMode !== 'online' || online.role === 'host') {
+            turn = turn === 'red' ? 'green' : 'red'; dragging = false; activeDisc = null; pointerPos = null; syncHud();
+            if (matchMode === 'online' && online.role === 'host') sendOnline({ type: 'timeout_turn', turn });
+            else if (matchMode === 'spectate' || turn === 'green') scheduleAiTurn(480);
+          }
+        } else syncHud();
+        return;
+      }
+      physicsAccum += dt;
+      while (physicsAccum >= FIXED_DT) { stepFixedPhysics(); physicsAccum -= FIXED_DT; if (phase !== 'moving') break; }
+    }
+
+    function drawMysteriousGoalLines() {
+      const tNow = performance.now() * 0.0022, pulse = 0.5 + 0.5 * Math.sin(tNow);
+      const drawL = (y, gx, col) => {
+        ctx.save(); ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 7; ctx.lineWidth = 1.05;
+        ctx.globalAlpha = 0.13 + pulse * 0.11; ctx.setLineDash([4, 7]); ctx.lineDashOffset = -tNow * 5;
+        ctx.beginPath(); ctx.moveTo(gx + POST_R, y); ctx.lineTo(gx + goalW - POST_R, y); ctx.stroke(); ctx.restore();
+      };
+      drawL(goalLineTopY, topGoalX, 'rgba(139,92,246,.85)');
+      drawL(goalLineBotY, botGoalX, 'rgba(56,189,248,.85)');
+
+      const kt = isFlippedView() ? keeperLineFlashBot : keeperLineFlashTop, kb = isFlippedView() ? keeperLineFlashTop : keeperLineFlashBot;
+      if (kt > 0.01) {
+        ctx.save(); ctx.strokeStyle = '#1aff3c'; ctx.shadowColor = '#1aff3c'; ctx.shadowBlur = 10; ctx.lineWidth = 1.9; ctx.globalAlpha = kt;
+        ctx.beginPath(); ctx.moveTo(fLeft, greenLineY); ctx.lineTo(fRight, greenLineY); ctx.stroke(); ctx.restore();
+      }
+      if (kb > 0.01 || (dragging && activeDisc && activeDisc.type === 'keeper')) {
+        ctx.save(); ctx.strokeStyle = '#ff2233'; ctx.shadowColor = '#ff2233'; ctx.shadowBlur = 10; ctx.lineWidth = kb > 0.01 ? 1.9 : 1.5;
+        ctx.globalAlpha = Math.max(kb, dragging && activeDisc && activeDisc.type === 'keeper' ? 0.65 : 0);
+        ctx.beginPath(); ctx.moveTo(fLeft, redLineY); ctx.lineTo(fRight, redLineY); ctx.stroke(); ctx.restore();
+      }
+    }
+
+    function drawDisc(d, alpha) {
+      const ix = toViewX(d.px + (d.x - d.px) * alpha), iy = toViewY(d.py + (d.y - d.py) * alpha);
+      if (d.type === 'ball') {
+        if (ballFade <= 0.01) return;
+        const sz = (d.r + SPRITE_PAD) * 2;
+        ctx.save();
+        ctx.globalAlpha = ballFade;
+        if (goalLock && ballFade < 1) {
+          const glowCol = iy < (fTop + fBot) * 0.5 ? '#1aff3c' : '#38bdf8';
+          const scale = 0.55 + 0.45 * ballFade;
+          ctx.translate(ix, iy);
+          ctx.scale(scale, scale);
+          ctx.shadowColor = glowCol;
+          ctx.shadowBlur = (1 - ballFade) * 28;
+          ctx.drawImage(sprites.ball, -d.r - SPRITE_PAD, -d.r - SPRITE_PAD, sz, sz);
+        } else {
+          ctx.drawImage(sprites.ball, ix - d.r - SPRITE_PAD, iy - d.r - SPRITE_PAD, sz, sz);
+        }
+        ctx.restore(); return;
+      }
+      if (phase === 'aiming' && canControlNow() && d.team === myTeam() && d.type === 'player') {
+        ctx.beginPath(); ctx.arc(ix, iy, d.r + 7, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,30,56,.75)'; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      if (remoteAimDiscId === d.id && phase === 'aiming') {
+        ctx.beginPath(); ctx.arc(ix, iy, d.r + 8, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(26,255,60,.85)';
+        ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+      }
+      const sz = (d.r + SPRITE_PAD) * 2;
+      const isG = isFlippedView() ? (d.team === 'red') : (d.team === 'green');
+      const sp = sprites[d.type === 'keeper' ? (isG ? 'gk_green' : 'gk_red') : (isG ? 'player_green' : 'player_red')];
+      ctx.drawImage(sp, ix - d.r - SPRITE_PAD, iy - d.r - SPRITE_PAD, sz, sz);
+    }
+
+    function drawAim() {
+      if (!dragging || !activeDisc || !pointerPos) return;
+      const len = Math.hypot(pointerPos.x - activeDisc.x, pointerPos.y - activeDisc.y); if (len < 6) return;
+      const ratio = Math.min(len, MAX_AIM_PULL) / MAX_AIM_PULL;
+      const powerCurve = Math.pow(ratio, 1.24);
+      const dvx = toViewX(activeDisc.x), dvy = toViewY(activeDisc.y), pvx = toViewX(pointerPos.x), pvy = toViewY(pointerPos.y);
+      const vax = pvx - dvx, vay = pvy - dvy, vl = Math.hypot(vax, vay) || 1, nx = vax / vl, ny = vay / vl, ang = Math.atan2(ny, nx);
+
+      const aimCol = ratio < 0.38 ? '#38bdf8' : (ratio < 0.74 ? '#facc15' : '#ff2233');
+      ctx.save();
+      ctx.beginPath(); ctx.arc(dvx, dvy, activeDisc.r + 7, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1.4; ctx.stroke();
+
+      ctx.beginPath(); ctx.arc(dvx, dvy, activeDisc.r + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.strokeStyle = aimCol; ctx.shadowColor = aimCol; ctx.shadowBlur = 6; ctx.lineWidth = 1.8; ctx.stroke();
+
+      const sx = dvx + nx * (activeDisc.r + 5), sy = dvy + ny * (activeDisc.r + 5);
+      const al = 18 + powerCurve * 124;
+      let ex = sx + nx * al, ey = sy + ny * al;
+
+      const minX = fLeft + activeDisc.r, maxX = fRight - activeDisc.r;
+      if (ex < minX || ex > maxX) {
+        const wallX = ex < minX ? minX : maxX;
+        const tHit = (wallX - sx) / (ex - sx);
+        const hy = sy + (ey - sy) * tHit;
+        const rx = wallX - (ex - wallX) * 0.75;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(wallX, hy); ctx.lineTo(rx, ey);
+        ctx.strokeStyle = aimCol; ctx.shadowColor = aimCol; ctx.shadowBlur = 5; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+        ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+      } else {
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey);
+        ctx.strokeStyle = aimCol; ctx.shadowColor = aimCol; ctx.shadowBlur = 5; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+        ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+        const hl = 8 + ratio * 2;
+        ctx.beginPath(); ctx.moveTo(ex - hl * Math.cos(ang - Math.PI / 6), ey - hl * Math.sin(ang - Math.PI / 6)); ctx.lineTo(ex, ey);
+        ctx.lineTo(ex - hl * Math.cos(ang + Math.PI / 6), ey - hl * Math.sin(ang + Math.PI / 6));
+        ctx.strokeStyle = aimCol; ctx.lineWidth = 1.4; ctx.lineJoin = 'round'; ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      if (fieldCache) ctx.drawImage(fieldCache, 0, 0, VW, VH);
+      drawMysteriousGoalLines(); drawAim();
+      const alpha = (phase === 'moving' || phase === 'goal_pause') ? Math.min(1, physicsAccum / FIXED_DT) : 1;
+      for (let i = 0; i < discs.length; i++) drawDisc(discs[i], alpha);
+    }
+
+    let prev = performance.now();
+    function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - prev) / 1000)); prev = now; update(dt); render(); requestAnimationFrame(frame); }
+
+    const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+    const TOPIC_PREFIX = 'rashq_comp_bet_tg_v1';
+    const online = { client: null, connected: false, peerId: 'P' + Math.random().toString(36).slice(2, 9).toUpperCase(), role: null, roomCode: null, roomTopic: null, lobbyTimer: null, handshakeTimer: null, hbTimer: null, lastOppSeen: 0, matchStarted: false, shotSeq: 0, state: 'idle' };
+
+    function setNetStatus(t, ds) { document.getElementById('net-status').textContent = t; document.getElementById('net-dot').className = 'status-dot' + (ds ? ' ' + ds : ''); }
+    function getMyOnlineProfile() { return { id: online.peerId, name: saveData.name, emoji: saveData.emoji, wins: saveData.wins, points: saveData.points, stake: selectedOnlineStake }; }
+
+    function ensureMqttConnected(onReady) {
+      if (typeof mqtt === 'undefined') { setNetStatus('لا يتوفر إنترنت', ''); triggerToast('تعذر الاتصال بخادم الأونلاين', '#ff2233', '#fca5a5', 1500); return; }
+      if (online.client && online.connected) { onReady(); return; }
+      setNetStatus('جاري الاتصال...', 'waiting'); let bi = 0;
+      const tryC = () => {
+        if (online.client) { try { online.client.end(true); } catch (_) {} }
+        const client = mqtt.connect(BROKERS[bi], { clientId: 'rashq_' + online.peerId + '_' + Date.now().toString(36), clean: true, connectTimeout: 7000, reconnectPeriod: 0 });
+        online.client = client;
+        client.on('connect', () => {
+          online.connected = true; setNetStatus('متصل', 'online');
+          client.subscribe(`${TOPIC_PREFIX}/direct/${online.peerId}`);
+          client.subscribe(`${TOPIC_PREFIX}/lobby`);
+          if (onReady) { const cb = onReady; onReady = null; cb(); }
+        });
+        client.on('message', handleMqttMessage);
+        client.on('error', () => { if (!online.connected && bi + 1 < BROKERS.length) { bi++; tryC(); } else if (!online.connected) setNetStatus('فشل الاتصال', ''); });
+        client.on('close', () => { online.connected = false; });
+      };
+      tryC();
+    }
+
+    function sendOnline(p) { if (online.client && online.connected && online.roomTopic) online.client.publish(online.roomTopic, JSON.stringify({ ...p, sender: online.peerId })); }
+    function startHeartbeat() {
+      stopHeartbeat(); online.lastOppSeen = Date.now();
+      online.hbTimer = setInterval(() => {
+        if (matchMode !== 'online' || phase === 'game_over') { stopHeartbeat(); return; }
+        sendOnline({ type: 'ping' });
+        if (online.role === 'host' && online.client && online.connected) {
+          online.client.publish(`${TOPIC_PREFIX}/lobby`, JSON.stringify({
+            type: 'live_update', roomCode: online.roomCode, stake: currentStake,
+            p1: getMyOnlineProfile(), p2: opponentProfile, s1: redGoals, s2: greenGoals, sender: online.peerId
+          }));
+        }
+        if (Date.now() - online.lastOppSeen > 16000) { stopHeartbeat(); showEndScreen(true, 'انقطع اتصال الخصم!'); }
+      }, 4000);
+    }
+    function stopHeartbeat() { if (online.hbTimer) { clearInterval(online.hbTimer); online.hbTimer = null; } }
+    function cleanupOnline(silent = false) {
+      if (online.lobbyTimer) { clearInterval(online.lobbyTimer); online.lobbyTimer = null; }
+      if (online.handshakeTimer) { clearInterval(online.handshakeTimer); online.handshakeTimer = null; }
+      stopHeartbeat();
+      if (online.client && online.roomTopic && !silent) { sendOnline({ type: 'leave' }); try { online.client.unsubscribe(online.roomTopic); } catch (_) {} }
+      online.role = null; online.roomCode = null; online.roomTopic = null; online.matchStarted = false; online.state = 'idle';
+      const _rb = document.getElementById('online-room-box'); if (_rb) _rb.style.display = 'none'; const _jb = document.getElementById('online-join-box'); if (_jb) _jb.style.display = 'none';
+    }
+    function enterOnlineRoom(code, role, onSub) {
+      online.role = role; online.roomCode = code; online.roomTopic = `${TOPIC_PREFIX}/room/${code}`; online.shotSeq = 0; online.matchStarted = false;
+      online.client.subscribe(online.roomTopic, () => { if (onSub) onSub(); });
+    }
+
+    function handleMqttMessage(topic, buf) {
+      let msg; try { msg = JSON.parse(buf.toString()); } catch (_) { return; }
+      if (msg.sender === online.peerId) return;
+
+      if (topic === `${TOPIC_PREFIX}/lobby`) {
+        if (msg.type === 'seek' && msg.id) {
+          remoteOnlineBettors[msg.id] = { id: msg.id, name: msg.name, emoji: msg.emoji, stake: msg.stake, wins: msg.wins || 0, points: msg.points || 12, isReal: true, ts: Date.now() };
+          if (online.state === 'searching' && msg.stake === selectedOnlineStake && msg.id !== online.peerId && online.peerId < msg.id) {
+            const rc = (online.peerId.slice(1,4) + msg.id.slice(1,4)).toUpperCase();
+            clearInterval(online.lobbyTimer); online.lobbyTimer = null; online.state = 'playing';
+            enterOnlineRoom(rc, 'host', () => online.client.publish(`${TOPIC_PREFIX}/direct/${msg.id}`, JSON.stringify({ type: 'match_found', roomCode: rc, stake: selectedOnlineStake, hostProfile: getMyOnlineProfile(), sender: online.peerId })));
+            setNetStatus('تم إيجاد خصم بنفس الرهان! جاري البدء...', 'online');
+          }
+        } else if (msg.type === 'live_update' && msg.roomCode) {
+          remoteLiveMatches[msg.roomCode] = { ...msg, ts: Date.now() };
+        }
+        return;
+      }
+
+      if (topic === `${TOPIC_PREFIX}/direct/${online.peerId}` && msg.type === 'match_found' && online.state === 'searching') {
+        clearInterval(online.lobbyTimer); online.lobbyTimer = null; online.state = 'playing';
+        currentStake = msg.stake || selectedOnlineStake;
+        enterOnlineRoom(msg.roomCode, 'guest', () => {
+          const sr = () => { if (!online.matchStarted && online.state === 'playing') sendOnline({ type: 'guest_ready', profile: getMyOnlineProfile() }); else { clearInterval(online.handshakeTimer); online.handshakeTimer = null; } };
+          sr(); online.handshakeTimer = setInterval(sr, 900);
+        });
+        return;
+      }
+
+      if (topic === online.roomTopic) {
+        online.lastOppSeen = Date.now();
+        if (msg.type === 'ping') return;
+        if (msg.type === 'guest_ready' && online.role === 'host') {
+          sendOnline({ type: 'host_ready', stake: currentStake, profile: getMyOnlineProfile() });
+          if (!online.matchStarted) { online.matchStarted = true; online.state = 'playing'; startBetMatch(currentStake, msg.profile, 'online'); startHeartbeat(); }
+        } else if (msg.type === 'host_ready' && online.role === 'guest') {
+          if (online.handshakeTimer) { clearInterval(online.handshakeTimer); online.handshakeTimer = null; }
+          if (!online.matchStarted) { online.matchStarted = true; online.state = 'playing'; startBetMatch(msg.stake || currentStake, msg.profile, 'online'); startHeartbeat(); }
+        } else if (msg.type === 'aim' && matchMode === 'online') remoteAimDiscId = msg.discId;
+        else if (msg.type === 'shot' && matchMode === 'online') { const d = discs.find(i => i.id === msg.discId); if (d) executeShot(d, msg.vx, msg.vy); }
+        else if (msg.type === 'goal' && matchMode === 'online' && online.role === 'guest') { if (!goalLock) handleGoal(msg.teamScored); redGoals = msg.redGoals; greenGoals = msg.greenGoals; syncHud(); }
+        else if (msg.type === 'round_reset' && matchMode === 'online' && online.role === 'guest') { setupRound(false); turn = msg.turn; syncHud(); }
+        else if (msg.type === 'sync' && matchMode === 'online' && online.role === 'guest') {
+          for (const sd of msg.discs) { const d = discs.find(i => i.id === sd.id); if (d) { d.x = sd.x; d.y = sd.y; d.px = sd.x; d.py = sd.y; d.vx = 0; d.vy = 0; } }
+          turn = msg.turn; redGoals = msg.redGoals; greenGoals = msg.greenGoals; if (!goalLock && phase !== 'game_over') phase = 'aiming'; timer = 15; syncHud();
+        } else if (msg.type === 'timeout_turn' && matchMode === 'online' && online.role === 'guest') { turn = msg.turn; timer = 15; syncHud(); }
+        else if (msg.type === 'emoji' && matchMode === 'online') showEmojiToast(`${opponentProfile.name}: ${msg.emoji}`);
+        else if (msg.type === 'rematch' && matchMode === 'online') { startBetMatch(currentStake, opponentProfile, 'online'); startHeartbeat(); }
+        else if (msg.type === 'leave' && matchMode === 'online' && phase !== 'game_over') { stopHeartbeat(); showEndScreen(true, 'انسحب الخصم من المباراة!'); }
+      }
+    }
+
+    function renderBetsTab() {
+      const grid = document.getElementById('bets-grid');
+      document.getElementById('online-stake-lbl').textContent = selectedOnlineStake;
+      grid.innerHTML = BET_TIERS.map(stake => {
+        const can = saveData.points >= stake;
+        const prize = betPrize(stake);
+        const fee = stake * 2 - prize;
+        return `
+          <button class="bet-btn ${can ? '' : 'disabled'}" data-stake="${stake}">
+            <span class="b-amt">رهان ${stake} نقطة</span>
+            <span class="b-win">الفوز: ${prize} نقطة</span>
+            <span class="b-fee">الخصم: ${fee} • اضغط للمواجهة ◀</span>
+          </button>
+        `;
+      }).join('');
+      grid.querySelectorAll('.bet-btn').forEach(btn => btn.addEventListener('click', () => {
+        const stake = Number(btn.dataset.stake);
+        selectedOnlineStake = stake;
+        document.getElementById('online-stake-lbl').textContent = stake;
+        if (saveData.points < stake) { triggerToast(`تحتاج إلى ${stake} نقطة لهذا الرهان`, '#ff2233', '#fca5a5', 1400); return; }
+        const found = localBettors.find(b => b.stake === stake);
+        const opp = found ? found.compRef : saveData.competitors[Math.floor(Math.random() * saveData.competitors.length)];
+        cleanupOnline();
+        startBetMatch(stake, opp, 'bet_ai');
+      }));
+    }
+
+    function renderBettorsTab() {
+      const list = document.getElementById('bettors-list');
+      const realArr = Object.values(remoteOnlineBettors);
+      const merged = [...realArr, ...localBettors];
+      list.innerHTML = merged.map((b, idx) => {
+        const can = saveData.points >= b.stake;
+        const tag = b.isReal ? `<span style="color:#4ade80;">🌐 أونلاين</span>` : `<span>🏆 فوز: ${b.wins}</span>`;
+        return `
+          <div class="list-row">
+            <div class="list-left">
+              <div class="avatar-ring avatar-green">${b.emoji || '🦅'}</div>
+              <div class="list-info">
+                <div class="list-name">${b.name}</div>
+                <div class="list-sub">${tag} • 💰 ${b.points} نقطة</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="points-pill" style="padding:3px 7px;">${b.stake} 🪙</span>
+              <button class="${can ? 'btn-primary' : 'btn-secondary'}" style="width:auto;padding:6px 10px;font-size:11px;opacity:${can?1:0.5}" data-bidx="${idx}">مواجهة</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      list.querySelectorAll('button[data-bidx]').forEach(btn => btn.addEventListener('click', () => {
+        const b = merged[Number(btn.dataset.bidx)];
+        if (saveData.points < b.stake) { triggerToast(`نقاطك أقل من ${b.stake}`, '#ff2233', '#fca5a5', 1300); return; }
+        if (b.isReal) {
+          selectedOnlineStake = b.stake;
+          const rc = (online.peerId.slice(1,4) + b.id.slice(1,4)).toUpperCase();
+          cleanupOnline(true);
+          ensureMqttConnected(() => {
+            online.state = 'playing'; currentStake = b.stake;
+            enterOnlineRoom(rc, 'host', () => online.client.publish(`${TOPIC_PREFIX}/direct/${b.id}`, JSON.stringify({ type: 'match_found', roomCode: rc, stake: b.stake, hostProfile: getMyOnlineProfile(), sender: online.peerId })));
+            triggerToast(`تم إرسال التحدي إلى ${b.name}...`, '#38bdf8', '#bae6fd', 1500);
+          });
+        } else {
+          cleanupOnline();
+          startBetMatch(b.stake, b.compRef, 'bet_ai');
+        }
+      }));
+    }
+
+    function renderLiveTab() {
+      const list = document.getElementById('live-matches-list');
+      const allLive = [
+        ...Object.values(remoteLiveMatches).map(r => ({ ...r, isMqtt: true, viewers: 4 })),
+        ...liveMatches
+      ];
+      list.innerHTML = allLive.map((m, idx) => `
+        <div class="list-row">
+          <div class="list-left" style="flex:1;">
+            <div class="list-info" style="width:100%;">
+              <div class="list-name">${m.p1.emoji || '🟢'} ${m.p1.name} <span style="color:#4ade80;">(${m.s1})</span> 🆚 <span style="color:#ff4d6d;">(${m.s2})</span> ${m.p2.name} ${m.p2.emoji || '🔴'}</div>
+              <div class="list-sub">رهان ${m.stake} 🪙 • الفوز (${m.p1.wins || 0} - ${m.p2.wins || 0}) • 👁 ${m.viewers || 2}</div>
+            </div>
+          </div>
+          <button class="btn-blue" style="width:auto;padding:6px 10px;font-size:11px;" data-liveidx="${idx}">مشاهدة 📺</button>
+        </div>
+      `).join('');
+      list.querySelectorAll('button[data-liveidx]').forEach(btn => btn.addEventListener('click', () => {
+        const m = allLive[Number(btn.dataset.liveidx)];
+        cleanupOnline();
+        startSpectateMatch(m);
+      }));
+    }
+
+    function renderCompTab() {
+      document.getElementById('comp-round-num').textContent = saveData.compRound || 1;
+      const all = [
+        { id: 'me', name: saveData.name, emoji: saveData.emoji, points: saveData.points, wins: saveData.wins, isMe: true },
+        ...saveData.competitors
+      ].sort((a, b) => (b.points - a.points) || (b.wins - a.wins)).slice(0, 14);
+
+      document.getElementById('comp-tbody').innerHTML = all.map((p, i) => {
+        const medal = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : i + 1));
+        return `
+          <tr class="${p.isMe ? 'me-row' : ''}">
+            <td>${medal}</td>
+            <td style="text-align:right;">${p.emoji || '⚽'} ${p.name}</td>
+            <td>🏆 ${p.wins}</td>
+            <td><b>${p.points}</b></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderProfileTab() {
+      document.getElementById('profile-name-input').value = saveData.name;
+      persistSave();
+    }
+
+    function renderAllHub() {
+      renderBetsTab();
+      renderBettorsTab();
+      renderLiveTab();
+      renderCompTab();
+      renderProfileTab();
+    }
+
+    function openHub(tabId = 'tab-bet') {
+      document.querySelectorAll('.hub-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tabId));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === tabId));
+      renderAllHub();
+      hubModalEl.classList.add('active');
+    }
+
+    document.querySelectorAll('.hub-tab').forEach(t => t.addEventListener('click', () => openHub(t.dataset.tab)));
+    document.getElementById('btn-hub').addEventListener('click', () => openHub('tab-bet'));
+    document.getElementById('btn-open-comp').addEventListener('click', () => openHub('tab-comp'));
+    document.getElementById('btn-close-hub').addEventListener('click', () => hubModalEl.classList.remove('active'));
+    document.getElementById('btn-end-hub').addEventListener('click', () => { endModalEl.classList.remove('active'); openHub('tab-comp'); });
+    document.getElementById('btn-sound').addEventListener('click', e => { e.currentTarget.textContent = SFX.toggle() ? '🔊' : '🔇'; });
+    document.getElementById('btn-refresh-bettors').addEventListener('click', () => { generateBettors(); renderBettorsTab(); triggerToast('تم تحديث قائمة المراهنين', '#38bdf8', '#bae6fd', 900); });
+
+    document.getElementById('btn-award-comp').addEventListener('click', () => {
+      const meObj = { id: 'me', name: saveData.name, points: saveData.points, wins: saveData.wins, isMe: true };
+      const all = [meObj, ...saveData.competitors].sort((a, b) => (b.points - a.points) || (b.wins - a.wins));
+      const awards = [300, 150, 50];
+      awards.forEach((prize, idx) => {
+        if (!all[idx]) return;
+        if (all[idx].isMe) saveData.points += prize;
+        else all[idx].points += prize;
+      });
+      saveData.compRound = (saveData.compRound || 1) + 1;
+      persistSave();
+      renderAllHub();
+      triggerToast(`بطل المسابقة: ${all[0].name} (+300 🪙)! تم توزيع الجوائز`, '#facc15', '#fef08a', 2000);
+    });
+
+    document.getElementById('btn-save-name').addEventListener('click', () => {
+      const val = document.getElementById('profile-name-input').value.trim();
+      if (val) { saveData.name = val.slice(0, 16); persistSave(); renderCompTab(); triggerToast('تم حفظ الاسم ✓', '#1aff3c', '#6ef7a7', 1000); }
+    });
+
+    document.getElementById('btn-rescue-pts').addEventListener('click', () => {
+      if (saveData.points >= 6) {
+        triggerToast('لديك نقاط كافية للعب بالفعل!', '#facc15', '#fef08a', 1200);
+        return;
+      }
+      saveData.points += 6;
+      persistSave();
+      renderAllHub();
+      triggerToast('تمت إضافة 6 نقاط لمواصلة اللعب! 🪙', '#1aff3c', '#6ef7a7', 1300);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      cleanupOnline();
+      openHub('tab-bet');
+    });
+
+    document.getElementById('btn-play-again').addEventListener('click', () => {
+      endModalEl.classList.remove('active');
+      if (matchMode === 'spectate') { openHub('tab-live'); return; }
+      if (matchMode === 'online') { sendOnline({ type: 'rematch' }); startBetMatch(currentStake, opponentProfile, 'online'); startHeartbeat(); }
+      else startBetMatch(currentStake, opponentProfile, 'bet_ai');
+    });
+
+    document.getElementById('btn-help').addEventListener('click', () => triggerToast('اسحب القرص للتصويب والتسديد! خط الحارس يرتد كالجدار ⚽', '#ff2233', '#fca5a5', 1700));
+
+    document.getElementById('btn-quick-online').addEventListener('click', () => {
+      if (saveData.points < selectedOnlineStake) { triggerToast(`نقاطك أقل من ${selectedOnlineStake}`, '#ff2233', '#fca5a5', 1300); return; }
+      cleanupOnline(true);
+      ensureMqttConnected(() => {
+        online.state = 'searching'; setNetStatus(`بحث عن خصم (رهان ${selectedOnlineStake})...`, 'waiting');
+        const ps = () => { if (online.state === 'searching' && online.connected) online.client.publish(`${TOPIC_PREFIX}/lobby`, JSON.stringify({ type: 'seek', ...getMyOnlineProfile(), sender: online.peerId })); };
+        ps(); online.lobbyTimer = setInterval(ps, 1600);
+      });
+    });
+
+
+
+    document.querySelectorAll('.emoji-btn').forEach(b => b.addEventListener('click', () => { sendOnline({ type: 'emoji', emoji: b.dataset.emoji }); showEmojiToast(`أنت: ${b.dataset.emoji}`); }));
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    updateHudProfiles();
+    setupRound(false);
+    renderAllHub();
+    requestAnimationFrame(frame);
+
+
+  </script>
+</body>
+</html>
